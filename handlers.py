@@ -84,6 +84,10 @@ async def send_daily_bonus_reminder(context: ContextTypes.DEFAULT_TYPE):
 
 async def _show_main_menu(update: Update, context: ContextTypes.DEFAULT_TYPE, text_prefix: str = "") -> int:
     """Внутренняя функция для отображения главного меню."""
+    if update.effective_chat.type == 'private':
+        import service_bot
+        await service_bot.session_handler(service_bot.home)(update, context)
+        return MAIN_MENU
     user = update.effective_user
     
     # Получаем баланс
@@ -146,6 +150,9 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
                 referral_code = args[1]
         
         await database.add_user_if_not_exists(user.id, user.username, referral_code)
+        if update.effective_chat.type == 'private':
+            import test_coins
+            await asyncio.to_thread(test_coins.claim, user.id)
         logger.info(f"Пользователь {user.id} ({user.username}) запустил/перезапустил бота.")
         
         user_stats = await database.get_user_stats(user.id)

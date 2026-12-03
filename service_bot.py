@@ -13,6 +13,8 @@ import player_services as service
 import database
 import bot_sessions
 import contextvars
+import asyncio
+import test_coins
 
 CURRENT_CONTEXT=contextvars.ContextVar("account_context",default=None)
 
@@ -50,11 +52,14 @@ async def show(update,text,rows=None):
         raise
 async def home(update,context):
     clear(context);uid=update.effective_user.id
+    context.user_data.pop('admin_state',None)
+    context.user_data.pop('game_user_id',None)
     data=service.profile(uid)
     rows=[[('Играть','play','game'),('Mini App',None,'game',__import__('os').getenv('MINI_APP_LINK','https://t.me/lootstarssbot/lootstars'))],
           [('Пополнить','deposit','balance'),('Вывести','svc:withdraw','withdraw')],
           [('Промокод','svc:promo','promo'),('История','svc:history','history')],
-          [('Поддержка','svc:tickets','support')]]
+          [('Бонусы','bonuses','promo'),('Поддержка','svc:tickets','support')],
+          [('Правила','rules','history')]]
     if await api.admin_allowed(uid):rows.append([('Админ-панель','svc:admin','admin')])
     await show(update,f"<b>LOOT STARS</b>\n\nБаланс <b>{data['balance']} ⭐</b>\nВ заявках {data['reserved']} ⭐\nОсталось отыграть {data['remaining']} ⭐",rows)
 
@@ -77,8 +82,27 @@ async def notify(context,uid,text):
 async def admin_menu(update,context):
     await require_admin(update.effective_user.id);clear(context)
     rows=[[(label,'svc:list:'+kind,'history')] for kind,label in views.KINDS.items()]
-    rows += [[('Найти игрока','svc:user','search'),('Создать промокод','svc:create','promo')]]+BACK
+    rows += [[('Найти игрока','svc:user','search'),('Создать промокод','svc:create','promo')],
+             [('Тестовые монеты','svc:test_coins','balance')]]+BACK
     await show(update,'<b>Управление LOOT STARS</b>\nВыбери раздел.',rows)
+
+async def test_coin_menu(update,context):
+    await require_admin(update.effective_user.id)
+    clear(context)
+    data=await asyncio.to_thread(test_coins.settings)
+    enabled=bool(data['enabled'])
+    await show(update,
+        '<b>Тестовые монеты</b>\n\n'
+        f"Сумма: <b>{data['amount']} ⭐</b>\nАвтовыдача: <b>{'включена' if enabled else 'выключена'}</b>\n\n"
+        'При /start каждый игрок получает сумму один раз за включение. '
+        'Повторный вход и перезапуск не начисляют её заново. '
+        'Выключение и новое включение начинают новую выдачу.\n\n'
+        '«Выдать всем сейчас» отдельно начисляет сумму всем существующим игрокам. '
+        'Монеты попадают в общий игровой баланс бота и Mini App.',
+        [[('Изменить сумму','svc:test_amount','balance')],
+         [('Выключить автовыдачу' if enabled else 'Включить автовыдачу','svc:test_toggle','confirm')],
+         [('Выдать всем сейчас','svc:test_all','balance')],
+         [('Админ-панель','svc:admin','admin')]]+BACK)
 
 async def listing(update,context,kind,admin=False,page=0):
     uid=update.effective_user.id
@@ -158,6 +182,20 @@ async def dispatch(update,context,action):
         clear(context)
     if action=='home':return await home(update,context)
     if action=='admin':return await admin_menu(update,context)
+    if action=='test_coins':return await test_coin_menu(update,context)
+    if action in ('test_amount','test_toggle','test_all'):
+        await require_admin(uid)
+        data=await asyncio.to_thread(test_coins.settings)
+        snapshot={k:data[k] for k in ('amount','campaign','enabled')}
+        if action=='test_amount':
+            return await ask(update,context,'test_amount','<b>Сумма тестовой выдачи</b>\nВведи целое число от 1 до 1 000 000.\nПосле изменения автовыдача выключится — включи её, когда будешь готов.',snapshot=snapshot)
+        body={'action':action,'key':secrets.token_hex(16),**snapshot}
+        if action=='test_all':
+            prompt=f"Начислить <b>{data['amount']} ⭐ каждому</b> существующему игроку?\nЭто отдельное начисление на общий игровой баланс."
+        else:
+            prompt=('Выключить автовыдачу? Уже начисленные монеты сохранятся.' if data['enabled'] else
+                    f"Включить выдачу <b>{data['amount']} ⭐</b> каждому игроку при /start?\nЭто новый запуск выдачи, включая игроков, получавших её раньше.")
+        return await confirmation(update,context,body,prompt)
     if action=='history':
         return await show(update,'<b>Твоя история</b>',[[(label,'svc:my:'+kind,'history')] for kind,label in views.KINDS.items() if kind not in ('promos','audit')]+BACK)
     if action=='tickets':
@@ -238,7 +276,14 @@ async def dispatch(update,context,action):
         # Consume before waiting on any remote API, so repeated presses cannot execute again.
         context.user_data.pop('account_confirm',None)
         body=confirm['body']
-        if body['action']=='ticket_close':
+        if body['action'].startswith('test_'):
+            await require_admin(uid)
+            count=await asyncio.to_thread(test_coins.execute,uid,body)
+            suffix=f"\nНачислено {count} игрокам." if body['action']=='test_all' else ''
+            clear(context)
+            return await show(update,'<b>Готово</b>\nНастройки сохранены.'+suffix,
+                              [[('Тестовые монеты','svc:test_coins','balance')]]+BACK)
+        elif body['action']=='ticket_close':
             await require_admin(uid)
             with service.closing(service.connection()) as db,db:
                 row=db.execute('SELECT user_id FROM support_tickets WHERE id=?',(body['id'],)).fetchone()
@@ -259,7 +304,7 @@ async def callback(update,context):
     raw=query.data
     if raw.startswith('sv2:'):
         _,version,action=raw.split(':',2)
-        if version!=context.user_data.get('account_view'):
+        if version!=context.user_data.get('account_view') and action!='home':
             await query.answer("Это старое меню. Открой /account заново.",show_alert=True)
             raise ApplicationHandlerStop
     else:
@@ -277,8 +322,14 @@ async def text(update,context):
     if not flow or update.effective_chat.type!='private':return
     uid=update.effective_user.id;raw=update.effective_message.text.strip();step=flow['step']
     try:
-        if step.startswith(('create_','filter_')) or step=='user':await require_admin(uid)
-        if step=='user':clear(context);await card(update,context,raw)
+        if step.startswith(('create_','filter_','test_')) or step=='user':await require_admin(uid)
+        if step=='test_amount':
+            amount=int(raw)
+            if not 1<=amount<=1000000:raise ValueError('Сумма от 1 до 1 000 000')
+            await confirmation(update,context,{'action':'test_amount','key':secrets.token_hex(16),
+                               'value':amount,**flow['snapshot']},
+                               f'Сохранить сумму <b>{amount} ⭐</b>?\nАвтовыдача будет выключена до следующего включения.')
+        elif step=='user':clear(context);await card(update,context,raw)
         elif step.startswith('filter_'):
             values=context.user_data.setdefault('account_filters',{})
             if step=='filter_user':values['user']=raw
@@ -370,7 +421,7 @@ async def command(update,context):
 async def legacy(update,context):
     if update.effective_chat.type!='private':return
     await update.callback_query.answer()
-    mapping={'withdraw':'withdraw','profile':'home','admin_back':'admin'}
+    mapping={'withdraw':'withdraw','profile':'home'}
     try:await dispatch(update,context,mapping.get(update.callback_query.data,'home'))
     except ValueError as error:await show(update,esc(error))
     raise ApplicationHandlerStop
@@ -395,7 +446,7 @@ def install(app):
     app.add_handler(CallbackQueryHandler(session_handler(leave),pattern='^(play|deposit|balance|bonuses|rules|replay:[0-9a-f]{24})$'),group=-5)
     app.add_handler(CommandHandler(['account','history','paysupport','support','withdraw','admin','cancel'],session_handler(command),filters=filters.ChatType.PRIVATE),group=-3)
     app.add_handler(CallbackQueryHandler(session_handler(callback),pattern='^(svc:|sv2:)'),group=-3)
-    app.add_handler(CallbackQueryHandler(session_handler(legacy),pattern='^(withdraw|profile|admin_back)$'),group=-4)
+    app.add_handler(CallbackQueryHandler(session_handler(legacy),pattern='^(withdraw|profile|admin_back|main_menu_from_nested)$'),group=-4)
     app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND,session_handler(text)),group=-3)
 
     app.add_handler(MessageHandler(filters.ALL & ~filters.TEXT & ~filters.COMMAND,session_handler(unexpected)),group=-3)

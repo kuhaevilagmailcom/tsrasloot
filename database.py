@@ -92,6 +92,8 @@ async def init_db():
 
         import player_services
         await db.executescript(player_services.SCHEMA)
+        import test_coins
+        await db.executescript(test_coins.SCHEMA)
         await db.execute('CREATE TABLE IF NOT EXISTS deposit_orders (payload TEXT PRIMARY KEY, user_id INTEGER NOT NULL, amount INTEGER NOT NULL, paid INTEGER NOT NULL DEFAULT 0)')
         columns = {row[1] for row in await (await db.execute("PRAGMA table_info(deposit_orders)")).fetchall()}
         if "created_at" not in columns:

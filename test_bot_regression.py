@@ -17,6 +17,7 @@ import advance
 import bot_views
 import bot_sessions
 import service_bot
+import test_coins
 from telegram.ext import ApplicationHandlerStop
 
 class BotRegression(unittest.IsolatedAsyncioTestCase):
@@ -51,13 +52,15 @@ class BotRegression(unittest.IsolatedAsyncioTestCase):
         try:await handler(update,self.context)
         except ApplicationHandlerStop:pass
 
-    async def test_stale_menu_does_not_change_flow(self):
+    async def test_stale_action_blocked_but_back_always_opens_home(self):
         await self.call(self.update())
         version=self.context.user_data['account_view']
         await self.call(self.update(data='sv2:'+version+':withdraw'))
         self.assertEqual(self.context.user_data['account_flow']['step'],'amount')
-        await self.call(self.update(data='sv2:'+version+':home'))
+        await self.call(self.update(data='sv2:'+version+':promo'))
         self.assertEqual(self.context.user_data['account_flow']['step'],'amount')
+        await self.call(self.update(data='sv2:'+version+':home'))
+        self.assertNotIn('account_flow',self.context.user_data)
 
     async def test_flow_restored_after_restart(self):
         await self.call(self.update(data='svc:withdraw'))
@@ -114,5 +117,83 @@ class BotRegression(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(ValueError):
             await wallet_requests.create(202,'small-withdrawal',99,'manual','details')
         self.assertEqual(await database.get_user_balance(202),100)
+
+    def coin_body(self,action,**values):
+        data=test_coins.settings()
+        return {'action':action,'key':__import__('secrets').token_hex(16),
+                **{k:data[k] for k in ('amount','campaign','enabled')},**values}
+
+    async def test_auto_grants_concurrent_once_and_survive_restart(self):
+        test_coins.execute(101,self.coin_body('test_toggle'))
+        outcomes=await asyncio.gather(*(asyncio.to_thread(test_coins.claim,202) for _ in range(5)))
+        self.assertEqual(sum(outcomes),10000)
+        self.assertEqual(await database.get_user_balance(202),10100)
+        await database.init_db()
+        self.assertEqual(test_coins.claim(202),0)
+        self.assertTrue(test_coins.settings()['enabled'])
+        test_coins.execute(101,self.coin_body('test_toggle'))
+        self.assertEqual(test_coins.claim(101),0)
+        test_coins.execute(101,self.coin_body('test_toggle'))
+        self.assertEqual(test_coins.claim(202),10000)
+
+    async def test_mass_grant_is_atomic_idempotent_and_logged(self):
+        body=self.coin_body('test_all')
+        counts=await asyncio.gather(*(asyncio.to_thread(test_coins.execute,101,body) for _ in range(3)))
+        self.assertEqual(counts,[2,2,2])
+        self.assertEqual(await database.get_user_balance(202),10100)
+        self.assertEqual(await database.get_user_balance(101),10000)
+        with player_services.closing(player_services.connection()) as db:
+            self.assertEqual(db.execute("SELECT COUNT(*) FROM service_audit WHERE action='test_all'").fetchone()[0],1)
+
+    async def test_amount_edit_disables_and_stale_confirmation_rejected(self):
+        test_coins.execute(101,self.coin_body('test_toggle'))
+        old=self.coin_body('test_all')
+        test_coins.execute(101,self.coin_body('test_amount',value=500))
+        self.assertFalse(test_coins.settings()['enabled'])
+        self.assertEqual(test_coins.settings()['amount'],500)
+        with self.assertRaises(ValueError):test_coins.execute(101,old)
+        self.assertEqual(test_coins.claim(202),0)
+        test_coins.execute(101,self.coin_body('test_toggle'))
+        self.assertEqual(test_coins.claim(202),500)
+
+    async def test_test_grants_require_admin_and_confirmation(self):
+        with self.assertRaises(ValueError):
+            await service_bot.dispatch(self.update(),self.context,'test_all')
+        await self.call(self.update(uid=101,data='svc:admin'))
+        version=self.context.user_data['account_view']
+        await self.call(self.update(uid=101,data='sv2:'+version+':test_all'))
+        self.assertEqual(await database.get_user_balance(202),100)
+        confirm=self.context.user_data['account_confirm']['token']
+        version=self.context.user_data['account_view']
+        await self.call(self.update(uid=101,data='sv2:'+version+':confirm:'+confirm))
+        self.assertEqual(await database.get_user_balance(202),10100)
+
+    async def test_main_menu_and_legacy_back_use_new_start(self):
+        import handlers
+        admin_update=self.update(uid=101)
+        await handlers._show_main_menu(admin_update,self.context)
+        self.assertIn('LOOT STARS',admin_update.callback_query.edit_message_text.call_args.args[0])
+        markup=admin_update.callback_query.edit_message_text.call_args.kwargs['reply_markup']
+        self.assertTrue(any('Админ-панель' in b.text for row in markup.inline_keyboard for b in row))
+        player_update=self.update()
+        await handlers.start_over(player_update,self.context)
+        markup=player_update.callback_query.edit_message_text.call_args.kwargs['reply_markup']
+        self.assertFalse(any('Админ-панель' in b.text for row in markup.inline_keyboard for b in row))
+        self.assertIn('LOOT STARS',player_update.callback_query.edit_message_text.call_args.args[0])
+        nested_update=self.update(data='main_menu_from_nested')
+        with self.assertRaises(ApplicationHandlerStop):
+            await service_bot.session_handler(service_bot.legacy)(nested_update,self.context)
+        self.assertIn('LOOT STARS',nested_update.callback_query.edit_message_text.call_args.args[0])
+
+    async def test_start_registers_player_and_grants_once(self):
+        import handlers
+        test_coins.execute(101,self.coin_body('test_toggle'))
+        update=self.update(uid=303,text='/start')
+        update.message=update.effective_message
+        update.effective_user.username='new_player'
+        await handlers.start(update,self.context)
+        await handlers.start(update,self.context)
+        self.assertEqual(await database.get_user_balance(303),10000)
+        self.assertIn('LOOT STARS',update.message.reply_text.call_args.args[0])
 
 if __name__=='__main__':unittest.main()
