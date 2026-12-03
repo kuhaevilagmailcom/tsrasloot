@@ -71,9 +71,13 @@ async def invoice(request):
 
 
 async def start(application, *, practice=False):
+    import player_services, wallet_requests, account_api
+    player_services.init()
+    await wallet_requests.init()
     await arcade.init()
     app = web.Application(middlewares=[auth], client_max_size=16 * 1024)
     app['bot'] = application.bot
+    account_api.register(app, authenticate)
     app.router.add_get('/api/profile', profile)
     app.router.add_post('/api/invoice', invoice)
     async def game(request):
@@ -120,6 +124,13 @@ async def start(application, *, practice=False):
 
 
 async def stop(application):
+    task = application.bot_data.get("backup_task")
+    if task:
+        task.cancel()
+        try:
+            await task
+        except __import__("asyncio").CancelledError:
+            pass
     runner = application.bot_data.get('web_runner')
     if runner:
         await runner.cleanup()

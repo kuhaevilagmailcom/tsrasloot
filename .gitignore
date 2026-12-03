@@ -10,3 +10,6 @@ web/assets/
 .env.*
 !*.example
 .pytest_cache/
+
+backups/
+*.bak

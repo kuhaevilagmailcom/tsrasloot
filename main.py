@@ -38,6 +38,9 @@ async def post_init(application: Application) -> None:
     await database.init_db()
     import webapp
     await webapp.start(application)
+    if os.getenv("BACKUP_DIR"):
+        import backups
+        application.bot_data["backup_task"] = asyncio.create_task(backups.scheduled())
     logger.info("База данных успешно инициализирована.")
     
     # Устанавливаем команды меню
@@ -130,6 +133,8 @@ def main() -> None:
     builder.connect_timeout(30)
 
     application = builder.build()
+    import service_bot
+    service_bot.install(application)
     import advance
     application.add_handler(CommandHandler("sendgift", advance.gift_command), group=-1)
 

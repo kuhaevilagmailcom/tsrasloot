@@ -3,6 +3,7 @@ from telegram import InlineKeyboardButton, InlineKeyboardMarkup
 
 def get_main_menu_keyboard() -> InlineKeyboardMarkup:
     keyboard = [
+        [InlineKeyboardButton("Профиль · История · Поддержка", callback_data="svc:home")],
         [InlineKeyboardButton("✦ Открыть LOOT STARS", url=os.getenv("MINI_APP_LINK", "https://t.me/lootstarssbot/lootstars"))],
         [InlineKeyboardButton("🎲 Играть", callback_data="play")],
         [

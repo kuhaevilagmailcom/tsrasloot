@@ -71,6 +71,8 @@ async def credit_deposit(payload: str, user_id: int, amount: int, currency: str,
                 return False
             await db.execute("UPDATE deposit_orders SET paid=1 WHERE payload=?", (payload,))
             await db.execute("INSERT INTO deposits(user_id, amount) VALUES(?, ?)", (user_id, amount))
+            import player_services
+            await player_services.deposit_bonus(db, user_id, amount)
             await db.commit()
             return True
         except Exception:
@@ -500,11 +502,21 @@ async def update_user_stats(user_id: int, bet: int, win_amount: int, game_type: 
         """, (is_win, is_loss, bet, win_amount, net_win, net_win, is_win, user_id))
         
         # Записываем игру в таблицу игр
-        await db.execute("""
+        cursor = await db.execute("""
             INSERT INTO games (user_id, game_type, bet_amount, win_amount, dice_value)
             VALUES (?, ?, ?, ?, ?)
         """, (user_id, game_type, bet, win_amount, dice_value))
-        
+        import player_services
+        wager_id = cursor.lastrowid
+        await db.execute("INSERT OR IGNORE INTO promo_wager_events(event,user_id,amount) VALUES(?,?,?)",
+                         ("bot:"+str(wager_id),user_id,bet))
+        remaining=bet
+        rows=await (await db.execute("SELECT id,remaining FROM promo_wager_requirements WHERE user_id=? AND remaining>0 ORDER BY id",(user_id,))).fetchall()
+        for row in rows:
+            used=min(remaining,row[1])
+            await db.execute("UPDATE promo_wager_requirements SET remaining=remaining-? WHERE id=?",(used,row[0]))
+            remaining-=used
+            if remaining<=0:break
         await db.commit()
     
     # Обрабатываем реферальные выплаты при проигрыше

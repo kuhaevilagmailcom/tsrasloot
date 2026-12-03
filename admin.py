@@ -2,6 +2,10 @@ import logging
 import asyncio
 import time
 import re
+import sqlite3
+import tempfile
+from contextlib import closing
+from pathlib import Path
 from functools import wraps
 
 from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup, InputFile
@@ -109,6 +113,7 @@ async def admin_panel(update: Update, context: ContextTypes.DEFAULT_TYPE):
     """Отображает главную панель администратора."""
     text = "🔧 <b>Админ-панель</b>\n\nВыберите действие для управления ботом:"
     keyboard = [
+        [InlineKeyboardButton("Платежи, заявки и промокоды", callback_data="svc:admin")],
         [
             InlineKeyboardButton("👤 Управление пользователями", callback_data="admin_users"),
             InlineKeyboardButton("📊 Статистика сервера", callback_data="admin_stats")
@@ -334,13 +339,26 @@ async def process_remove_admin(update, context):
 async def admin_dump_db(update: Update, context: ContextTypes.DEFAULT_TYPE):
     """Отправляет файл базы данных."""
     query = update.callback_query
+    if not update.effective_chat or update.effective_chat.type != "private":
+        await query.answer("Резервная копия доступна только в личном чате.", show_alert=True)
+        return
     await query.answer("Подготовка файла...", show_alert=False)
     try:
-        await context.bot.send_document(
-            chat_id=update.effective_chat.id,
-            document=InputFile(database.DB_NAME, filename=f"backup_{int(time.time())}.db"),
-            caption=f"💾 Резервная копия базы данных\n🗓 {time.strftime('%Y-%m-%d %H:%M:%S')}"
-        )
+        with tempfile.TemporaryDirectory(prefix="lootstars-backup-") as directory:
+            snapshot = Path(directory) / "snapshot.db"
+            def create_snapshot():
+                with closing(sqlite3.connect(Path(database.DB_NAME).resolve().as_uri() + "?mode=ro", uri=True)) as source:
+                    with closing(sqlite3.connect(snapshot)) as destination:
+                        source.backup(destination)
+                        if destination.execute("PRAGMA integrity_check").fetchone()[0] != "ok":
+                            raise RuntimeError("Backup integrity check failed")
+            await asyncio.to_thread(create_snapshot)
+            with snapshot.open("rb") as file:
+                await context.bot.send_document(
+                    chat_id=update.effective_chat.id,
+                    document=InputFile(file, filename=f"backup_{int(time.time())}.db"),
+                    caption=f"💾 Резервная копия базы данных\n🗓 {time.strftime('%Y-%m-%d %H:%M:%S')}"
+                )
     except Exception as e:
         logger.error(f"Ошибка при создании дампа БД: {e}")
         try:

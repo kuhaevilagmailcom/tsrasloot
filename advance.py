@@ -187,6 +187,9 @@ class Engine:
 
     def finish(self,db,row,s,payout,extra):
         db.execute("UPDATE practice_games SET state=?,payout=? WHERE id=?",(json.dumps(s),payout,row["id"]))
+        if self.live_wallet:
+            import player_services
+            player_services.wager(db,row["uid"],row["bet"],"advance:"+row["id"])
         if payout: credit(db,row["uid"],payout)
         if payout>row["bet"]: db.execute("INSERT INTO practice_wins(game,bet,payout,created) VALUES(?,?,?,?)",(row["game"],row["bet"],payout,int(self.clock())))
         return {"success":True,"game_over":True,"payout":payout,**extra,**money_fields(db,row["uid"])}
@@ -322,6 +325,9 @@ class Engine:
         amount=factor(row["amount"],mult)
         if db.execute("UPDATE practice_crash_bets SET status=?,won=?,mult=? WHERE id=? AND status='active'",
             ("won" if mult else "lost",amount,mult,row["id"])).rowcount:
+            if self.live_wallet:
+                import player_services
+                player_services.wager(db,row["uid"],row["amount"],"crash:"+row["id"])
             if amount: credit(db,row["uid"],amount)
             if amount>row["amount"]: db.execute("INSERT INTO practice_wins(game,bet,payout,created) VALUES('crash',?,?,?)",
                                               (row["amount"],amount,int(self.clock())))
