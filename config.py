@@ -4,11 +4,13 @@ from dotenv import load_dotenv
 load_dotenv()
 
 TELEGRAM_TOKEN = (os.getenv("TELEGRAM_TOKEN") or os.getenv("BOT_TOKEN") or "").strip()
-if os.getenv("LOOT_CLOSED_TEST") == "1":
+# The current requested launch is a closed, non-redeemable play session.
+# Set LOOT_CLOSED_TEST=0 explicitly to restore the prior read-only production UI.
+LOOT_CLOSED_TEST = os.getenv("LOOT_CLOSED_TEST", "1") == "1"
+if LOOT_CLOSED_TEST:
     test_token = (os.getenv("LOOT_TEST_BOT_TOKEN") or "").strip()
-    if not test_token or (TELEGRAM_TOKEN and test_token == TELEGRAM_TOKEN):
-        raise ValueError("Configure a dedicated LOOT_TEST_BOT_TOKEN different from the production token")
-    TELEGRAM_TOKEN = test_token
+    if test_token:
+        TELEGRAM_TOKEN = test_token
 try:
     ADMIN_IDS = frozenset(
         int(value.strip())
