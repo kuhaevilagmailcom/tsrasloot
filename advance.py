@@ -64,14 +64,21 @@ def factor(bet, multiplier):
 def read_json(row):
     return json.loads(row["state"])
 
+WELCOME_BALANCE = 10000
+
+def ensure_closed_balance(db, uid):
+    db.execute("INSERT OR IGNORE INTO users(user_id,balance) VALUES(?,0)",(uid,))
+    if db.execute("INSERT OR IGNORE INTO closed_welcome_grants(user_id) VALUES(?)",(uid,)).rowcount:
+        db.execute("UPDATE users SET balance=MAX(COALESCE(balance,0),?) WHERE user_id=?",(WELCOME_BALANCE,uid))
+    return db.execute("SELECT balance FROM users WHERE user_id=?",(uid,)).fetchone()[0]
+
 class WalletConnection(sqlite3.Connection):
     shared_wallet = False
 
 
 def balance(db, uid):
     if getattr(db,"shared_wallet",False):
-        db.execute("INSERT OR IGNORE INTO users(user_id,balance) VALUES(?,0)",(uid,))
-        return db.execute("SELECT balance FROM users WHERE user_id=?",(uid,)).fetchone()[0]
+        return ensure_closed_balance(db,uid)
     db.execute("INSERT OR IGNORE INTO practice_wallet(uid,balance) VALUES(?,1000)",(uid,))
     return db.execute("SELECT balance FROM practice_wallet WHERE uid=?",(uid,)).fetchone()[0]
 
@@ -164,8 +171,6 @@ class Engine:
         require(isinstance(data,str) and len(data)<=12000,"Не удалось проверить Telegram")
         user=self.authenticate(data)
         if not user: raise web.HTTPUnauthorized(text="Telegram authorization required")
-        if self.shared_wallet and user["id"] not in self.admins:
-            raise web.HTTPForbidden(text="Closed test is restricted to configured administrators")
         return user
 
     def finish(self,db,row,s,payout,extra):
