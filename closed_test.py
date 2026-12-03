@@ -59,13 +59,32 @@ async def start(application, path, *, admins=ADMIN_IDS, auth=authenticate, clock
 def private_admin(update):
     return bool(update.effective_user and update.effective_chat and update.effective_chat.type=="private" and update.effective_user.id in ADMIN_IDS)
 
+DEFAULT_MINI_APP_LINK = "https://t.me/lootstarssbot/lootstars"
+
+def mini_app_link():
+    for url in (os.getenv("LOOT_TEST_MINI_APP_URL"),os.getenv("MINI_APP_LINK"),DEFAULT_MINI_APP_LINK):
+        if not url: continue
+        url=url.strip()
+        parsed=urlparse(url)
+        if parsed.scheme=="https" and parsed.hostname:
+            return url
+    return DEFAULT_MINI_APP_LINK
+
+def mini_app_keyboard(url=None):
+    url=url or mini_app_link()
+    if urlparse(url).hostname.lower() in {"t.me","telegram.me","telegram.dog"}:
+        button=InlineKeyboardButton("Открыть Mini App",url=url)
+    else:
+        button=InlineKeyboardButton("Открыть Mini App",web_app=WebAppInfo(url=url))
+    return InlineKeyboardMarkup([[button]])
+
 async def home(update,context):
     if not update.effective_user or not update.effective_chat or update.effective_chat.type!="private": return
     uid=update.effective_user.id
     await ensure_user(uid)
     value=await database.get_user_balance(uid)
     url=context.application.bot_data.get("mini_app_url")
-    keyboard=InlineKeyboardMarkup([[InlineKeyboardButton("Открыть LOOT STARS",web_app=WebAppInfo(url=url))]]) if url else None
+    keyboard=mini_app_keyboard(url)
     await update.effective_message.reply_text(f"Баланс: {value}\nИгровые очки без денежной стоимости. Пополнение за деньги, вывод и реальные подарки отключены.",reply_markup=keyboard)
 
 async def grant(update,context):
@@ -93,11 +112,7 @@ async def no_withdraw(update,context):
 def run():
     # Never point the closed ledger at the legacy production database.
     path=os.getenv("LOOT_TEST_DB_PATH") or (database.DB_NAME + ".closed.sqlite3")
-    url=os.getenv("LOOT_TEST_MINI_APP_URL") or os.getenv("MINI_APP_LINK") or ""
-    parsed=urlparse(url)
-    # The existing BotFather menu can also open the app without an extra URL.
-    if parsed.scheme!="https" or not parsed.hostname or parsed.hostname.lower() in {"t.me", "telegram.me", "telegram.dog"}:
-        url=None
+    url=mini_app_link()
     async def post_init(application):
         application.bot_data["mini_app_url"]=url
         await start(application,path)
