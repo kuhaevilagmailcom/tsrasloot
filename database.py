@@ -41,7 +41,7 @@ async def debit_balance(user_id: int, amount: int) -> bool:
 
 async def create_deposit_order(payload: str, user_id: int, amount: int):
     async with aiosqlite.connect(DB_NAME) as db:
-        await db.execute("INSERT INTO deposit_orders(payload, user_id, amount) VALUES(?, ?, ?)", (payload, user_id, amount))
+        await db.execute("INSERT INTO deposit_orders(payload, user_id, amount, created_at) VALUES(?, ?, ?, ?)", (payload, user_id, amount, int(time.time())))
         await db.commit()
 
 async def valid_deposit_order(payload: str, user_id: int, amount: int, currency: str) -> bool:
@@ -85,6 +85,9 @@ async def init_db():
         # Включаем поддержку внешних ключей
         await db.execute('PRAGMA foreign_keys = ON;')
         await db.execute('CREATE TABLE IF NOT EXISTS deposit_orders (payload TEXT PRIMARY KEY, user_id INTEGER NOT NULL, amount INTEGER NOT NULL, paid INTEGER NOT NULL DEFAULT 0)')
+        columns = {row[1] for row in await (await db.execute("PRAGMA table_info(deposit_orders)")).fetchall()}
+        if "created_at" not in columns:
+            await db.execute("ALTER TABLE deposit_orders ADD COLUMN created_at INTEGER")
         await db.execute('CREATE TABLE IF NOT EXISTS deposit_charges (charge_id TEXT PRIMARY KEY, payload TEXT NOT NULL UNIQUE)')
         await db.execute("""CREATE TABLE IF NOT EXISTS admin_balance_changes (
             update_id INTEGER PRIMARY KEY, admin_id INTEGER NOT NULL, user_id INTEGER NOT NULL,

@@ -38,6 +38,9 @@ async def post_init(application: Application) -> None:
     await database.init_db()
     import webapp
     await webapp.start(application)
+    import bot_views, bot_icons
+    bot_views.init()
+    await bot_icons.load(application.bot)
     if os.getenv("BACKUP_DIR"):
         import backups
         application.bot_data["backup_task"] = asyncio.create_task(backups.scheduled())

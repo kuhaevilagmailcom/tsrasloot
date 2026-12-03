@@ -2,23 +2,14 @@ import os
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup
 
 def get_main_menu_keyboard() -> InlineKeyboardMarkup:
-    keyboard = [
-        [InlineKeyboardButton("Профиль · История · Поддержка", callback_data="svc:home")],
-        [InlineKeyboardButton("✦ Открыть LOOT STARS", url=os.getenv("MINI_APP_LINK", "https://t.me/lootstarssbot/lootstars"))],
-        [InlineKeyboardButton("🎲 Играть", callback_data="play")],
-        [
-            InlineKeyboardButton("💰 Баланс", callback_data="balance"),
-            InlineKeyboardButton("📊 Статистика", callback_data="stats")
-        ],
-        [
-            InlineKeyboardButton("📜 Правила", callback_data="rules"),
-            InlineKeyboardButton("🎁 Бонусы", callback_data="bonuses")
-        ],
-        [
-            InlineKeyboardButton("👥 Рефералы", callback_data="referrals")
-        ]
-    ]
-    return InlineKeyboardMarkup(keyboard)
+    import bot_icons
+    b = bot_icons.button
+    return InlineKeyboardMarkup([
+        [b("Играть", "play", "game"), b("Mini App", key="game", url=os.getenv("MINI_APP_LINK", "https://t.me/lootstarssbot/lootstars"))],
+        [b("Кошелёк и профиль", "svc:home", "profile")],
+        [b("История", "svc:history", "history"), b("Поддержка", "svc:tickets", "support")],
+        [b("Бонусы", "bonuses", "promo"), b("Правила", "rules", "history")],
+    ])
 
 def get_balance_keyboard() -> InlineKeyboardMarkup:
     keyboard = [
