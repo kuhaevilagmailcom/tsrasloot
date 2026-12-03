@@ -81,6 +81,8 @@ async def credit_deposit(payload: str, user_id: int, amount: int, currency: str,
 
 async def init_db():
     """Инициализирует базу данных, создает таблицы и выполняет миграции, если это необходимо."""
+    import database_guard
+    await asyncio.to_thread(database_guard.prepare, DB_NAME)
     async with aiosqlite.connect(DB_NAME) as db:
         # Включаем поддержку внешних ключей
         await db.execute('PRAGMA foreign_keys = ON;')
@@ -363,6 +365,7 @@ async def init_db():
         await db.commit()
         # Инициализируем таблицы для дуэлей
         await init_duels_table()
+        await asyncio.to_thread(database_guard.mark, DB_NAME)
         
         logger.info("База данных успешно инициализирована.")
 

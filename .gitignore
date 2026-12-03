@@ -13,3 +13,5 @@ web/assets/
 
 backups/
 *.bak
+
+*.identity.json

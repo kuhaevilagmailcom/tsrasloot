@@ -42,9 +42,12 @@ async def post_init(application: Application) -> None:
     bot_views.init()
     bot_sessions.init()
     await bot_icons.load(application.bot)
-    if os.getenv("BACKUP_DIR"):
-        import backups
-        application.bot_data["backup_task"] = asyncio.create_task(backups.scheduled())
+    from pathlib import Path
+    import backups
+    backup_dir = os.getenv("BACKUP_DIR") or str(Path(database.DB_NAME).resolve().parent / "backups")
+    os.environ["BACKUP_DIR"] = backup_dir
+    logger.info("SQLite ledger: %s; backups: %s", Path(database.DB_NAME).resolve(), backup_dir)
+    application.bot_data["backup_task"] = asyncio.create_task(backups.scheduled())
     logger.info("База данных успешно инициализирована.")
     
     # Устанавливаем команды меню
