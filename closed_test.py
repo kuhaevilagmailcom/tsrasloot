@@ -86,10 +86,13 @@ async def no_withdraw(update,context):
         await update.effective_message.reply_text("Вывод и выдача реальных подарков отключены.")
 
 def run():
-    path=os.getenv("LOOT_TEST_DB_PATH")
-    url=os.getenv("LOOT_TEST_MINI_APP_URL")
-    if not path or not url or urlparse(url).scheme!="https" or not urlparse(url).hostname:
-        raise ValueError("Set LOOT_TEST_DB_PATH and an HTTPS LOOT_TEST_MINI_APP_URL")
+    # Never point the closed ledger at the legacy production database.
+    path=os.getenv("LOOT_TEST_DB_PATH") or (database.DB_NAME + ".closed.sqlite3")
+    url=os.getenv("LOOT_TEST_MINI_APP_URL") or os.getenv("MINI_APP_LINK") or ""
+    parsed=urlparse(url)
+    # The existing BotFather menu can also open the app without an extra URL.
+    if parsed.scheme!="https" or not parsed.hostname or parsed.hostname.lower() in {"t.me", "telegram.me", "telegram.dog"}:
+        url=None
     async def post_init(application):
         application.bot_data["mini_app_url"]=url
         await start(application,path)
