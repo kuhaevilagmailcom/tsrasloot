@@ -392,7 +392,7 @@ async def unexpected(update,context):
 
 def install(app):
     app.add_handler(CommandHandler('start',session_handler(leave),filters=filters.ChatType.PRIVATE),group=-5)
-    app.add_handler(CallbackQueryHandler(session_handler(leave),pattern='^(play|deposit|balance|bonuses|rules)$'),group=-5)
+    app.add_handler(CallbackQueryHandler(session_handler(leave),pattern='^(play|deposit|balance|bonuses|rules|replay:[0-9a-f]{24})$'),group=-5)
     app.add_handler(CommandHandler(['account','history','paysupport','support','withdraw','admin','cancel'],session_handler(command),filters=filters.ChatType.PRIVATE),group=-3)
     app.add_handler(CallbackQueryHandler(session_handler(callback),pattern='^(svc:|sv2:)'),group=-3)
     app.add_handler(CallbackQueryHandler(session_handler(legacy),pattern='^(withdraw|profile|admin_back)$'),group=-4)

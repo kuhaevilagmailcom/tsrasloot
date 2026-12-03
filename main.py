@@ -206,6 +206,7 @@ def main() -> None:
             ],
             handlers.RESULT_SHOWN: [
                 CommandHandler("start", handlers.start),  # Команда /start работает из показа результата
+                CallbackQueryHandler(handlers.replay_same_bet, pattern='^replay:[0-9a-f]{24}$'),
                 CallbackQueryHandler(handlers.play_again, pattern='^play_again$'),
                 CallbackQueryHandler(handlers.start_over, pattern='^back_to_start$'),
             ],
@@ -289,6 +290,7 @@ def main() -> None:
     # Обработчики для игр
     application.add_handler(CallbackQueryHandler(handlers.choose_game, pattern='^game_'))
     application.add_handler(CallbackQueryHandler(handlers.show_win_chances, pattern='^win_chances$'))
+    application.add_handler(CallbackQueryHandler(handlers.replay_same_bet, pattern='^replay:[0-9a-f]{24}$'))
     application.add_handler(CallbackQueryHandler(handlers.play_again, pattern='^play_again$'))
     
     # Обработчики для профиля

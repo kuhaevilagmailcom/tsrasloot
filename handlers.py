@@ -346,14 +346,15 @@ async def choose_game(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int
     return BET_PLACEMENT
 
 @ignore_not_modified
-async def place_bet(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
+async def place_bet(update: Update, context: ContextTypes.DEFAULT_TYPE, *, replay=None) -> int:
+    message = update.effective_message
     user = update.effective_user
     game = context.user_data.get("game")
     
     # Проверяем, что это тот же пользователь, который начал игру
     game_user_id = context.user_data.get("game_user_id")
     if game_user_id and game_user_id != user.id:
-        await update.message.reply_text("❌ Сейчас играет другой пользователь. Дождитесь окончания игры.", reply_markup=get_back_to_menu_keyboard_nested())
+        await message.reply_text("❌ Сейчас играет другой пользователь. Дождитесь окончания игры.", reply_markup=get_back_to_menu_keyboard_nested())
         return RESULT_SHOWN
     
     # Если это дуэль, обрабатываем по-другому
@@ -367,31 +368,36 @@ async def place_bet(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
     if is_group_chat:
         # В групповых чатах проверяем, что пользователь может играть
         if not await database.can_play_game(user.id, cooldown_seconds=3):
-            await update.message.reply_text("⏰ Подождите 3 секунды между играми.", reply_markup=get_back_to_menu_keyboard_nested())
+            await message.reply_text("⏰ Подождите 3 секунды между играми.", reply_markup=get_back_to_menu_keyboard_nested())
             return RESULT_SHOWN
     else:
         # В личных сообщениях обычная проверка
         if not await database.can_play_game(user.id, cooldown_seconds=3):
-            await update.message.reply_text("⏰ Подождите 3 секунды между играми.", reply_markup=get_back_to_menu_keyboard_nested())
+            await message.reply_text("⏰ Подождите 3 секунды между играми.", reply_markup=get_back_to_menu_keyboard_nested())
             return RESULT_SHOWN
     
     try:
-        bet = int(update.message.text)
+        bet = replay["bet"] if replay else int(message.text)
     except (ValueError, TypeError):
-        await update.message.reply_text("Пожалуйста, введите числовое значение.", reply_markup=get_back_to_menu_keyboard_nested())
+        await message.reply_text("Пожалуйста, введите числовое значение.", reply_markup=get_back_to_menu_keyboard_nested())
         return RESULT_SHOWN
 
     user_balance = await database.get_user_balance(user.id)
 
     if not (MIN_BET <= bet <= MAX_BET) or bet > user_balance:
-        await update.message.reply_text(f"Некорректная ставка. Ваш баланс: {user_balance} ⭐.", reply_markup=get_back_to_menu_keyboard_nested())
+        await message.reply_text(f"Некорректная ставка. Ваш баланс: {user_balance} ⭐.", reply_markup=get_back_to_menu_keyboard_nested())
         return RESULT_SHOWN
     
     # Обновляем время последней игры
     await database.update_last_game_time(user.id)
 
-    if not await database.debit_balance(user.id, bet):
-        await update.message.reply_text("Недостаточно звёзд для ставки.")
+    if replay:
+        import bot_replay
+        debited = await bot_replay.debit(replay["token"],user.id,update.effective_chat.id,game,bet)
+    else:
+        debited = await database.debit_balance(user.id, bet)
+    if not debited:
+        await message.reply_text("Недостаточно звёзд для ставки.")
         return RESULT_SHOWN
     
     game = context.user_data["game"]
@@ -405,7 +411,7 @@ async def place_bet(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
     }
     placeholder_text = placeholder_texts.get(game, "⏳ <i>Ожидаем результат...</i>")
     
-    placeholder_message = await update.message.reply_html(placeholder_text)
+    placeholder_message = await message.reply_html(placeholder_text)
     
     # Отправляем dice прямо в текущий чат
     dice_message = await context.bot.send_dice(chat_id=update.effective_chat.id, emoji=game_emoji)
@@ -489,7 +495,11 @@ async def place_bet(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
     if is_group_chat:
         keyboard.append([InlineKeyboardButton("🎮 Играть в личку", url=f"https://t.me/{context.bot.username}")])
     
-    keyboard.append([InlineKeyboardButton("🎲 Играть еще раз", callback_data="play_again")])
+    import bot_replay
+    import bot_icons
+    replay_token = await bot_replay.create(user.id, update.effective_chat.id, game, bet)
+    keyboard.append([bot_icons.button(f"Сыграть ещё · {bet} ⭐", "replay:"+replay_token, "game")])
+    keyboard.append([InlineKeyboardButton("Другая ставка", callback_data="play_again")])
     keyboard.append([InlineKeyboardButton("⬅️ Назад в меню", callback_data="back_to_start")])
     reply_markup = InlineKeyboardMarkup(keyboard)
     
@@ -1923,3 +1933,15 @@ async def handle_inline_query(update: Update, context: ContextTypes.DEFAULT_TYPE
     except Exception as e:
         logger.error(f"Ошибка при обработке inline запроса: {e}")
         await query.answer([])
+
+
+async def replay_same_bet(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
+    import bot_replay
+    query = update.callback_query
+    record = await bot_replay.read(query.data.split(":",1)[1], update.effective_user.id, update.effective_chat.id)
+    if not record:
+        await query.answer("Эта игра уже повторена или кнопка другого игрока.", show_alert=True)
+        return RESULT_SHOWN
+    await query.answer()
+    context.user_data["game"] = record["game"]
+    return await place_bet(update, context, replay=record)

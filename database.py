@@ -84,6 +84,10 @@ async def init_db():
     async with aiosqlite.connect(DB_NAME) as db:
         # Включаем поддержку внешних ключей
         await db.execute('PRAGMA foreign_keys = ON;')
+        await db.execute("""CREATE TABLE IF NOT EXISTS bot_replays(
+            token TEXT PRIMARY KEY,user_id INTEGER NOT NULL,chat_id INTEGER NOT NULL,
+            game TEXT NOT NULL,bet INTEGER NOT NULL,used INTEGER NOT NULL DEFAULT 0)""")
+
         import player_services
         await db.executescript(player_services.SCHEMA)
         await db.execute('CREATE TABLE IF NOT EXISTS deposit_orders (payload TEXT PRIMARY KEY, user_id INTEGER NOT NULL, amount INTEGER NOT NULL, paid INTEGER NOT NULL DEFAULT 0)')
