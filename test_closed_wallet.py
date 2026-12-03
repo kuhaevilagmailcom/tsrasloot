@@ -41,8 +41,14 @@ async def run():
                         assert r.status==expected,(p,r.status,await r.text())
                         return await r.json() if expected!=403 else None
                 auth=await call("POST","/api/auth/verify",{"initData":signed(101)})
-                assert auth["user"]["balances"]["stars"]==0 and auth["closed_environment"]
-                await call("POST","/api/auth/verify",{"initData":signed(102)},uid=102,expected=403)
+                assert auth["user"]["balances"]["stars"]==10000 and auth["closed_environment"]
+                other=await call("POST","/api/auth/verify",{"initData":signed(102)},uid=102)
+                assert other["user"]["balances"]["stars"]==10000
+                assert (await call("POST","/api/auth/verify",{"initData":signed(102)},uid=102))["user"]["balances"]["stars"]==10000
+                await closed_test.ensure_user(103)
+                assert await database.get_user_balance(103)==10000
+                await closed_test.ensure_user(103)
+                assert await database.get_user_balance(103)==10000
                 replies=[]
                 async def reply_text(message,**kwargs): replies.append(message)
                 upd=SimpleNamespace(effective_user=SimpleNamespace(id=101),effective_chat=SimpleNamespace(type="private"),
@@ -50,8 +56,8 @@ async def run():
                 ctx=SimpleNamespace(args=["101","1000"])
                 await closed_test.grant(upd,ctx)
                 await closed_test.grant(upd,ctx)
-                assert await database.get_user_balance(101)==1000
-                assert (await call("GET","/api/wallet"))["balance"]==1000
+                assert await database.get_user_balance(101)==11000
+                assert (await call("GET","/api/wallet"))["balance"]==11000
                 async def start(g,**opts):
                     before=await database.get_user_balance(101)
                     a=await call("POST","/api/"+g+"/start",{"currency":"stars","bet_amount":10,**opts})
@@ -108,13 +114,17 @@ async def run():
                 await closed_test.no_withdraw(upd,ctx)
                 assert "отключены" in replies[-1]
                 end=await database.get_user_balance(101)
-                print("PASS zero opening balance, admin grant once, all six games debit/credit one users.balance, duplicate settlement, outsider denied, payments and gifts blocked")
+                assert (await call("POST","/api/auth/verify",{"initData":signed(101)}))["user"]["balances"]["stars"]==end
+                await database.update_user_balance(102, -10000)
+                assert (await call("GET","/api/wallet",uid=102))["balance"]==0
+                print("PASS 10000 opening balance for all users, admin grant once, all six games debit/credit one users.balance, duplicate settlement, payments and gifts blocked")
         finally: await webapp.stop(app)
         with closing(sqlite3.connect(production)) as db, db:
             assert db.execute("SELECT balance FROM users WHERE user_id=101").fetchone()[0]==9876
         database.DB_NAME=str(production)
         await closed_test.prepare_database(path)
         assert await database.get_user_balance(101)==end
+        assert await database.get_user_balance(102)==0
         print("PASS isolated database, original balance unchanged, shared balance persists after restart")
     database.DB_NAME=original
 
