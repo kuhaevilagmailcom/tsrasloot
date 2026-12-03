@@ -15,6 +15,10 @@ import database
 import webapp
 
 async def run():
+    direct=closed_test.mini_app_keyboard("https://t.me/lootstarssbot/lootstars").inline_keyboard[0][0]
+    assert direct.url=="https://t.me/lootstarssbot/lootstars" and direct.web_app is None
+    web_button=closed_test.mini_app_keyboard("https://example.com/miniapp").inline_keyboard[0][0]
+    assert web_button.web_app.url=="https://example.com/miniapp" and web_button.url is None
     original=database.DB_NAME
     with tempfile.TemporaryDirectory() as tmp:
         production=Path(tmp)/"untouched.db"
@@ -54,6 +58,12 @@ async def run():
                 upd=SimpleNamespace(effective_user=SimpleNamespace(id=101),effective_chat=SimpleNamespace(type="private"),
                     effective_message=SimpleNamespace(reply_text=reply_text),update_id=1234)
                 ctx=SimpleNamespace(args=["101","1000"])
+                menus=[]
+                async def capture_menu(message,**kwargs): menus.append(kwargs["reply_markup"])
+                visitor=SimpleNamespace(effective_user=SimpleNamespace(id=102),effective_chat=SimpleNamespace(type="private"),
+                    effective_message=SimpleNamespace(reply_text=capture_menu))
+                await closed_test.home(visitor,SimpleNamespace(application=SimpleNamespace(bot_data={"mini_app_url":"https://t.me/lootstarssbot/lootstars"})))
+                assert menus[0].inline_keyboard[0][0].url=="https://t.me/lootstarssbot/lootstars"
                 await closed_test.grant(upd,ctx)
                 await closed_test.grant(upd,ctx)
                 assert await database.get_user_balance(101)==11000
