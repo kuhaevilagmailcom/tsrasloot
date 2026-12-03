@@ -1,0 +1,2457 @@
+/* =============================================
+   TOWER - стили игры под .tower-game-wrapper
+   Каркас экрана, панель, показатели и итог общие, они в styles.css.
+   Здесь только поле: ночное здание, в котором пройденный этаж зажигает окно.
+   Тёплый свет живёт в локальных переменных и за поле не выходит.
+   ============================================= */
+
+/* Высота этажа наследуется как число: так смена текущего этажа с той же высотой не пересчитывает стили всех его окон, а текст формулы у него другой */
+@property --tower-row-h {
+    syntax: '<length>';
+    inherits: true;
+    initial-value: 0px;
+}
+
+.tower-game-wrapper {
+    /* Лампа за окном: один тон от светлого к плотному */
+    --tower-lamp-top: #ffe3b0;
+    --tower-lamp-mid: #f6c377;
+    --tower-lamp-low: #e39c4a;
+    --tower-lamp-rgb: 246, 195, 119;
+
+    /* Материал: стекло и полосы из той же тёплой нейтрали, что и страница. Фасад и небо нарисованы в assets/tower/facade-* */
+    --tower-slab-dark: rgba(0, 0, 0, 0.45);
+    --tower-slab-lit: rgba(242, 239, 233, 0.025);
+
+    /* Латунь шкалы: контур почти чёрный, тёмные чернила на светлой латуни и светлые на бронзе */
+    --tower-brass-outline: #0b0703;
+    --tower-brass-ink: #241304;
+    --tower-bronze-ink: #f1e6c8;
+
+    /* Размеры здания */
+    --tower-shaft: 20px;
+    --tower-ruler: 52px;
+    --tower-art-k: 1;                 /* масштаб рисунка крыши и низа под высоту экрана, см. конец файла */
+    --tower-roof-h: calc(46px * var(--tower-art-k));
+    --tower-ground-h: calc(35px * var(--tower-art-k));
+    --tower-eave: 3px;
+    --tower-gap-l: 8px;
+    --tower-gap-r: var(--space-3);
+    --tower-floor-min: 14px;
+    --tower-floor-touch: 44px;
+    --tower-floor-max: 64px;
+    --tower-window-pad-x: 4px;
+    --tower-window-pad-y: 4px;
+    --tower-window-radius: 3px;
+    --tower-gather: 0.24;             /* доля ширины, которую занимает собранная штора */
+
+    /* Задержка гашения и вспышки между этажами */
+    --tower-step: 40ms;
+
+    /* Ритм партии: одно время на все связки, чтобы анимации разных частей шли в такт.
+       Отсчёт от ответа сервера, порядок описан в заметке «движение» в devtools/TOWER.md */
+    --tower-t-tension: var(--dur);    /* ответа ещё нет: штора натягивается */
+    --tower-t-open: 420ms;            /* штора расходится, главный момент хода */
+    --tower-t-light: var(--dur);      /* свет в номере */
+    --tower-t-duck: 100ms;            /* утка появляется после начала открытия, когда щель уже шире неё */
+    --tower-t-duck-in: var(--dur-slow); /* и сколько появляется */
+    --tower-t-next: 200ms;            /* следующий этаж загорается после начала открытия */
+    --tower-t-hit: 320ms;             /* неверное окно: удар, когда пустая комната уже видна */
+    --tower-t-result: 560ms;          /* проигрыш: итог встаёт на место показателей */
+    --tower-t-close: var(--dur-slow); /* новая партия: шторы закрываются */
+}
+
+/* === Поле: небо, здание стоит на земле у нижнего края ===
+   Скругление рисует ::before, а само поле прямоугольное, непрозрачное, в цвет страницы. Скруглённая обрезка на элементе со слоями внутри это отдельный проход
+   видеокарты на всё поле в каждом кадре, а непрозрачное поле ещё и закрывает страницу под собой: под ним ничего не смешивается. Углы занимает только низ, небо финала и салют, их скругляют сами */
+.tower-game-wrapper .tower-grid-section {
+    --tower-field-radius: calc(var(--radius-panel) - 1px);
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+    padding: 1px calc(var(--tower-gap-r) + 1px) 1px calc(var(--tower-gap-l) + 1px);
+    border: 0;
+    border-radius: 0;
+    overflow: hidden;
+    transform-origin: 50% 0;
+    background: var(--bg);
+    /* Крыша, земля, текущий этаж под палец и девять сжатых: меньше здание не умещается, тогда прокручивается экран */
+    min-height: calc(var(--tower-roof-h) + var(--tower-ground-h) + var(--tower-floor-touch) + 9 * var(--tower-floor-min) + 2px);
+}
+
+.tower-game-wrapper .tower-grid-section::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -2;
+    border: 1px solid var(--glass-hairline);
+    border-radius: var(--radius-panel);
+    background:
+        url(/static/assets/tower/facade-sky.svg) 0 0 / 100% 100% no-repeat,
+        linear-gradient(180deg, #05080f, #0a1019 30%, #0f1824 62%, #16202e 88%, #1f2530);
+    pointer-events: none;
+}
+
+.tower-game-wrapper .tower-building {
+    flex: 1 1 0;
+    min-height: 0;
+    max-height: calc(var(--tower-rows, 10) * var(--tower-floor-max) + var(--tower-roof-h) + var(--tower-ground-h));
+    display: flex;
+    flex-direction: column;
+    transition: opacity var(--dur) var(--ease);
+}
+
+/* Здание показывается целиком, когда загрузились рисунки, а не кусками */
+.tower-game-wrapper .tower-building.is-waiting-art {
+    opacity: 0;
+}
+
+/* Крыша: части стоят на якорях и не растягиваются. Высота меняется zoom целиком, внутри него настоящие пиксели делятся на масштаб */
+.tower-game-wrapper .tower-roof {
+    --k: var(--tower-art-k);
+    position: relative;
+    z-index: 1;
+    transform-origin: 50% 0;
+    zoom: var(--k);
+    flex: 0 0 46px;
+    margin: 0 calc((var(--tower-ruler) - var(--tower-eave)) / var(--k)) 0 calc(-1 * var(--tower-eave) / var(--k));
+    background: url(/static/assets/tower/facade-roof.svg) calc(var(--tower-shaft) / var(--k)) 100% / calc(100% - var(--tower-shaft) / var(--k)) 100% no-repeat;
+}
+
+/* Вывеска горит отдельным слоем: её можно погасить, не трогая крышу */
+.tower-game-wrapper .tower-sign-lit {
+    position: absolute;
+    inset: 0 0 0 calc(var(--tower-shaft) / var(--k));
+    display: block;
+    background: url(/static/assets/tower/facade-sign.svg) 0 0 / 100% 100% no-repeat;
+    pointer-events: none;
+}
+
+/* Маячок на верхнем луче звезды над вывеской: белый блеск, как блики на фасаде, цель подъёма. Место звезды в facade-roof.svg */
+.tower-game-wrapper .tower-beacon {
+    position: absolute;
+    left: calc(var(--tower-shaft) / var(--k) + (100% - var(--tower-shaft) / var(--k)) / 2 - 0.3px - 3px);
+    bottom: 39.4px;
+    display: block;
+    width: 6px;
+    height: 6px;
+    background: url(/static/assets/tower/facade-beacon.svg) 50% 50% / contain no-repeat;
+    pointer-events: none;
+}
+
+/* Этажи делят высоту поровну, текущий не ниже пальца, лишнее уходит в небо */
+.tower-game-wrapper .tower-grid {
+    position: relative;
+    flex: 1 1 0;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+}
+
+.tower-game-wrapper .tower-grid::before {
+    content: '';
+    position: absolute;
+    inset: 0 var(--tower-ruler) 0 0;
+    background:
+        url(/static/assets/tower/facade-frieze.svg) var(--tower-shaft) 0 / calc(100% - var(--tower-shaft)) 16px no-repeat,
+        linear-gradient(90deg, rgba(0, 0, 0, 0.3), rgba(0, 0, 0, 0.8)) 0 0 / var(--tower-shaft) 100% no-repeat,
+        url(/static/assets/tower/facade-wall.svg) 0 0 / 100% 100% no-repeat;
+    box-shadow: inset 1px 0 0 #050403, inset -1px 0 0 #050403;
+}
+
+.tower-game-wrapper .tower-ground {
+    --k: var(--tower-art-k);
+    position: relative;
+    transform-origin: 50% 100%;
+    zoom: var(--k);
+    flex: 0 0 35px;
+    margin: 0 calc(-1 * var(--tower-gap-r) / var(--k)) 0 calc(-1 * var(--tower-gap-l) / var(--k));
+    border-radius: 0 0 calc(var(--tower-field-radius) / var(--k)) calc(var(--tower-field-radius) / var(--k));
+    background:
+        url(/static/assets/tower/facade-ground.svg) calc((var(--tower-gap-l) + var(--tower-shaft)) / var(--k)) 0 / calc(100% - (var(--tower-gap-l) + var(--tower-gap-r) + var(--tower-ruler) + var(--tower-shaft)) / var(--k)) 100% no-repeat,
+        url(/static/assets/tower/facade-ground-shaft.svg) calc(var(--tower-gap-l) / var(--k)) 0 / calc(var(--tower-shaft) / var(--k)) 100% no-repeat,
+        url(/static/assets/tower/facade-annex.svg) calc(100% - var(--tower-gap-r) / var(--k)) 0 / calc(var(--tower-ruler) / var(--k)) 100% no-repeat,
+        url(/static/assets/tower/facade-street.svg) 0 0 / 100% 100% no-repeat;
+}
+
+/* === Этаж: шахта с номером, три окна, отметка уровня === */
+.tower-game-wrapper .tower-row {
+    position: relative;
+    flex: 1 1 0;
+    min-height: var(--tower-floor-min);
+    display: flex;
+    background-repeat: no-repeat;
+    background-position: var(--tower-shaft) 0, var(--tower-shaft) 0, var(--tower-shaft) 0, 0 0;
+    background-size:
+        calc(100% - var(--tower-ruler) - var(--tower-shaft)) 100%,
+        calc(100% - var(--tower-ruler) - var(--tower-shaft)) 100%,
+        calc(100% - var(--tower-ruler) - var(--tower-shaft)) 100%,
+        var(--tower-shaft) 100%;
+}
+
+/* Искры на поясах идут по кругу из трёх рисунков: не на каждом этаже и не в одном столбце */
+.tower-game-wrapper .tower-row:nth-child(3n + 1) { background-image: url(/static/assets/tower/facade-glint-a.svg), url(/static/assets/tower/facade-row.svg), url(/static/assets/tower/facade-row-belt.svg), url(/static/assets/tower/facade-row-shaft.svg); }
+.tower-game-wrapper .tower-row:nth-child(3n + 2) { background-image: url(/static/assets/tower/facade-glint-b.svg), url(/static/assets/tower/facade-row.svg), url(/static/assets/tower/facade-row-belt.svg), url(/static/assets/tower/facade-row-shaft.svg); }
+.tower-game-wrapper .tower-row:nth-child(3n) { background-image: url(/static/assets/tower/facade-glint-c.svg), url(/static/assets/tower/facade-row.svg), url(/static/assets/tower/facade-row-belt.svg), url(/static/assets/tower/facade-row-shaft.svg); }
+.tower-game-wrapper .tower-row.is-summit { background-image: url(/static/assets/tower/facade-glint-d.svg), url(/static/assets/tower/facade-row.svg), url(/static/assets/tower/facade-row-belt.svg), url(/static/assets/tower/facade-row-shaft.svg); }
+
+/* Точный размер вместо процентов: рисунок этажа лежит ровно на трёх окнах целой ширины, один размер на все этажи, см. блок «Скорость» */
+@supports (width: round(down, 1.5px, 1px)) and (height: 1cqh) {
+    .tower-game-wrapper .tower-row {
+        --tower-row-area: calc(100cqw - var(--tower-ruler) - var(--tower-shaft));
+        --tower-row-tiles: calc(6 * round(down, var(--tower-row-area) / 6, 1px));
+        background-position:
+            calc(var(--tower-shaft) + (var(--tower-row-area) - var(--tower-row-tiles)) / 2) 0,
+            calc(var(--tower-shaft) + (var(--tower-row-area) - var(--tower-row-tiles)) / 2) 0,
+            var(--tower-shaft) 0,
+            0 0;
+        background-size:
+            var(--tower-row-tiles) var(--tower-row-h),
+            var(--tower-row-tiles) var(--tower-row-h),
+            var(--tower-row-area) var(--tower-row-h),
+            var(--tower-shaft) var(--tower-row-h);
+    }
+
+    /* Перед партией текущего этажа нет, запас под палец не нужен: место отдаём окнам, а не аттику */
+    .tower-game-wrapper .tower-grid.is-idle .tower-row {
+        --tower-row-h: round(down, 100cqh / var(--tower-rows, 10), 1px);
+    }
+}
+
+.tower-game-wrapper .tower-row.active-row {
+    min-height: var(--tower-floor-touch);
+}
+
+.tower-game-wrapper .tower-floor {
+    position: relative;
+    flex: 1;
+    min-width: 0;
+    display: flex;
+}
+
+/* Свет на стене этажа: пройденный теплеет, текущий на шаг светлее */
+.tower-game-wrapper .tower-floor::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    background: rgba(var(--tower-lamp-rgb), 0.1);
+    opacity: 0;
+    visibility: hidden;
+    transition: opacity var(--dur-slow) var(--ease), visibility 0s linear var(--dur-slow);
+}
+
+/* Порядок рисования. 1: всё, что за ход не меняется, оно лежит в слое поля. 2: шахта и таблички. 3: свет и кнопки живых этажей.
+   4: окна и карнизы. 5: кабина и темнота фасада. 6: открытые окна и всё в финале. Стоящее рисуется раньше движущегося: всё, что рисуется после движущегося,
+   браузер склеивает с соседними слоями и растрирует на каждом ходу. Рамка по окну: при нажатии окно движется, и накрытым считается только оно */
+.tower-game-wrapper .tower-floor-label {
+    z-index: 1;
+}
+
+.tower-game-wrapper .tower-window {
+    z-index: 4;
+}
+
+.tower-game-wrapper .tower-row.is-live .tower-floor::before,
+.tower-game-wrapper .tower-row.is-live .tower-floor-label,
+.tower-game-wrapper .tower-row.is-live .tower-row-mult {
+    z-index: 3;
+}
+
+.tower-game-wrapper .tower-tile:not(.revealed, .safe, .trap, .was-safe, .game-over-trap) {
+    overflow: clip;
+}
+
+/* Окно ещё возвращается после нажатия, а его свет на стене уже горит: та же рамка с запасом на свет */
+@supports (overflow-clip-margin: 12px) {
+    .tower-game-wrapper .tower-tile.is-drawing {
+        overflow: clip;
+        overflow-clip-margin: 12px;
+    }
+}
+
+.tower-game-wrapper .tower-row.completed .tower-floor::before {
+    opacity: 1;
+    visibility: visible;
+    transition: opacity var(--dur-slow) var(--ease);
+}
+
+/* Текущий этаж: тёплый свет на простенках и латунные карнизы сверху и снизу, от кнопки до кабины */
+.tower-game-wrapper .tower-row.active-row .tower-floor::before {
+    background: linear-gradient(180deg, rgba(255, 205, 120, 0.42), rgba(255, 205, 120, 0.2) 28%, rgba(255, 205, 120, 0.2) 72%, rgba(255, 205, 120, 0.36));
+    opacity: 1;
+    visibility: visible;
+    transition: opacity var(--dur-slow) var(--ease) var(--tower-t-next);
+}
+
+/* Карнизы двумя тонкими полосами, а не одним блоком на весь этаж: прозрачная середина такого блока на каждом кадре хода смешивалась бы со всем, что под ней */
+.tower-game-wrapper .tower-floor::after,
+.tower-game-wrapper .tower-row::after {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    z-index: 4;
+    height: 2px;
+    background: linear-gradient(94deg, #6b4815, #e2b45f 8%, #fff4cf 18%, #c6913d 38%, #8f6222 58%, #e6be6d 80%, #fff0c2 94%, #e2b45f);
+    opacity: 0;
+    visibility: hidden;
+    transition: opacity var(--dur) var(--ease), visibility 0s linear var(--dur);
+    pointer-events: none;
+}
+
+.tower-game-wrapper .tower-row::after {
+    top: auto;
+    bottom: 0;
+    right: var(--tower-ruler);
+}
+
+.tower-game-wrapper .tower-row.active-row .tower-floor::after,
+.tower-game-wrapper .tower-row.active-row::after {
+    opacity: 1;
+    visibility: visible;
+    transition: opacity var(--dur) var(--ease) var(--tower-t-next);
+}
+
+/* Перед партией тёплый только первый этаж: подъём начинается отсюда */
+.tower-game-wrapper .tower-grid.is-idle .tower-row[data-row="0"] .tower-floor::before {
+    opacity: 0.7;
+    visibility: visible;
+}
+
+.tower-game-wrapper .tower-tiles {
+    position: relative;
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    /* Под запертыми окнами палец попадает сюда: двойное нажатие не приближает экран, как и на самих окнах */
+    touch-action: manipulation;
+}
+
+/* === Шкала: кнопка этажа слева, справа шахта лифта с латунными табличками.
+   Кабина везёт следующий множитель, пройденный путь остаётся полированной латунью === */
+.tower-game-wrapper .tower-floor-label {
+    position: relative;
+    flex: 0 0 var(--tower-shaft);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+/* Бронза непройденных этажей. У поверхности несколько ступеней и объём сверху вниз, как на оправе образца */
+.tower-game-wrapper .tower-floor-num,
+.tower-game-wrapper .tower-plate {
+    background:
+        linear-gradient(180deg, rgba(255, 240, 205, 0.14), rgba(255, 240, 205, 0) 38%, rgba(0, 0, 0, 0) 62%, rgba(0, 0, 0, 0.32)),
+        linear-gradient(104deg, #211b10 0%, #483c27 14%, #594d33 22%, #41361f 32%, #2b2417 62%, #3b3220 84%, #1c160c 100%);
+    box-shadow: 0 0 0 1px #0b0703, inset 0 1px 0 rgba(255, 228, 170, 0.2), inset 0 -1px 0 rgba(0, 0, 0, 0.35);
+}
+
+/* Латунь пройденного пути: готовый слой, меняется только прозрачность */
+.tower-game-wrapper .tower-floor-num::before,
+.tower-game-wrapper .tower-plate::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border-radius: inherit;
+    background:
+        linear-gradient(180deg, rgba(255, 255, 255, 0.34), rgba(255, 255, 255, 0) 42%, rgba(70, 40, 0, 0) 60%, rgba(70, 40, 0, 0.16)),
+        linear-gradient(104deg, #7d5518 0%, #d8a650 12%, #f7dc9a 23%, #cf9e49 40%, #b88a3a 60%, #dcb262 80%, #8a6120 100%);
+    box-shadow: 0 0 0 1px #0b0703, inset 0 1px 0 rgba(255, 248, 222, 0.75), inset 0 -1px 0 rgba(84, 52, 8, 0.55);
+    opacity: 0;
+    transition: opacity var(--dur) var(--ease);
+}
+
+/* Горячая латунь: текущий этаж и то, что можно забрать прямо сейчас */
+.tower-game-wrapper .tower-row.active-row .tower-floor-num::before,
+.tower-game-wrapper .tower-row.is-reached .tower-floor-num::before,
+.tower-game-wrapper .tower-row.active-row + .tower-row.completed .tower-plate::before {
+    background:
+        linear-gradient(180deg, rgba(255, 255, 255, 0.5), rgba(255, 255, 255, 0) 44%, rgba(90, 50, 0, 0) 62%, rgba(90, 50, 0, 0.26)),
+        linear-gradient(104deg, #94691f 0%, #f0c672 10%, #fff6d6 24%, #f0c876 44%, #dca94e 62%, #fbe3a2 82%, #a87a2b 100%);
+}
+
+.tower-game-wrapper .tower-floor-num {
+    position: relative;
+    isolation: isolate;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 18px;
+    height: min(18px, calc(100% - 3px));
+    border-radius: 9px;
+    font-size: var(--fs-xs);
+    font-weight: var(--fw-medium);
+    line-height: 1;
+    color: var(--tower-bronze-ink);
+}
+
+.tower-game-wrapper .tower-row.completed .tower-floor-num,
+.tower-game-wrapper .tower-row.active-row .tower-floor-num {
+    color: var(--tower-brass-ink);
+}
+
+.tower-game-wrapper .tower-row.completed .tower-floor-num::before,
+.tower-game-wrapper .tower-row.active-row .tower-floor-num::before {
+    opacity: 1;
+}
+
+/* Текущий этаж: кнопка лифта горит */
+.tower-game-wrapper .tower-row.active-row .tower-floor-num {
+    width: 20px;
+    height: 20px;
+    border-radius: 10px;
+    font-size: var(--fs-sm);
+}
+
+/* Перед партией горит кнопка первого этажа: подъём начинается отсюда */
+.tower-game-wrapper .tower-grid.is-idle .tower-row[data-row="0"] .tower-floor-num {
+    color: var(--tower-brass-ink);
+}
+
+.tower-game-wrapper .tower-grid.is-idle .tower-row[data-row="0"] .tower-floor-num::before {
+    opacity: 1;
+}
+
+/* Шахта: колонка на всю высоту здания, таблички лежат в ней поверх стекла и троса. Первые два слоя фона это направляющие кабины: они под светом пройденного пути и зеркальны, таблички стоят между ними поровну */
+.tower-game-wrapper .tower-lift-shaft {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    /* Над этажами, под табличками: то, что рисуется после движущегося света шахты, на каждом ходу уходит в новый слой и растрируется заново */
+    z-index: 2;
+    width: var(--tower-ruler);
+    background:
+        linear-gradient(90deg, #2d2519, #6c5a3a 45%, #2a2216) 1px 0 / 2px 100% no-repeat,
+        linear-gradient(270deg, #2d2519, #6c5a3a 45%, #2a2216) calc(100% - 1px) 0 / 2px 100% no-repeat,
+        linear-gradient(118deg, transparent 0 22%, rgba(196, 228, 238, 0.07) 22% 30%, transparent 30% 46%, rgba(196, 228, 238, 0.04) 46% 49%, transparent 49%),
+        linear-gradient(180deg, #11181b, #151513 58%, #1c1610);
+    box-shadow: inset 0 0 0 1px var(--tower-brass-outline);
+}
+
+/* Рамка движущихся частей: браузер считает, что идущий transform может накрыть всё до ближайшей обрезки, и выводит накрытое в отдельные слои. За рамку они не выходят */
+.tower-game-wrapper .tower-lift-run {
+    position: absolute;
+    inset: 0;
+    display: block;
+    overflow: hidden;
+    overflow: clip;
+}
+
+/* Направляющие горят по пройденному пути */
+.tower-game-wrapper .tower-lift-light::before,
+.tower-game-wrapper .tower-lift-light::after {
+    content: '';
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 1px;
+    width: 2px;
+    background: linear-gradient(90deg, #8a5f1e, #ffeab3 45%, #b4802f);
+}
+
+.tower-game-wrapper .tower-lift-light::after {
+    left: auto;
+    right: 1px;
+    background: linear-gradient(270deg, #8a5f1e, #ffeab3 45%, #b4802f);
+}
+
+/* Пройденный путь: стекло теплеет снизу до кабины, меняется только transform */
+.tower-game-wrapper .tower-lift-light {
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(90deg, rgba(255, 186, 84, 0.26), rgba(255, 214, 140, 0.1) 50%, rgba(255, 186, 84, 0.26));
+    transform-origin: 50% 100%;
+    transform: scaleY(var(--tower-lift-fill, 0));
+}
+
+.tower-game-wrapper .tower-lift-cable {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 50%;
+    width: 2px;
+    margin-left: -1px;
+    background: linear-gradient(90deg, #0b0703, #6a6256 50%, #0b0703);
+    transform-origin: 50% 0;
+    transform: scaleY(calc(1 - var(--tower-lift-fill, 0)));
+}
+
+.tower-game-wrapper .tower-lift-light,
+.tower-game-wrapper .tower-lift-cable,
+.tower-game-wrapper .tower-lift,
+.tower-game-wrapper .tower-lift-needle {
+    /* Кабина тяжёлая: мягко трогается и мягко встаёт, той же кривой идут шторы. Кривую и задержку на каждый ход ставит _planLift */
+    transition: transform var(--tower-t-open) var(--tower-lift-ease, cubic-bezier(0.45, 0.05, 0.15, 1)) var(--tower-lift-delay, var(--tower-t-next));
+}
+
+/* Перед партией и после вывода лифт трогается сразу */
+.tower-game-wrapper .tower-grid.is-idle :is(.tower-lift-light, .tower-lift-cable, .tower-lift, .tower-lift-needle),
+.tower-game-wrapper .tower-grid.is-won :is(.tower-lift-light, .tower-lift-cable, .tower-lift, .tower-lift-needle) {
+    transition-delay: 0s;
+}
+
+/* При смене размеров поля кабина просто стоит на своём этаже */
+.tower-game-wrapper .tower-grid.is-lift-still :is(.tower-lift-light, .tower-lift-cable, .tower-lift, .tower-lift-needle) {
+    transition: none;
+}
+
+/* Указатель этажа над шахтой, как над дверями старых лифтов: стрелка идёт по десяти делениям */
+.tower-game-wrapper .tower-lift-dial {
+    --dial-h: min(30px, var(--tower-roof-h));
+    position: absolute;
+    left: 50%;
+    bottom: 100%;
+    width: calc(var(--dial-h) * 96 / 56);
+    height: var(--dial-h);
+    overflow: hidden;
+    overflow: clip;
+    transform: translateX(-50%);
+    background: url(/static/assets/tower/shkala-dial.svg) 50% 100% / contain no-repeat;
+}
+
+.tower-game-wrapper .tower-lift-needle {
+    position: absolute;
+    left: 50%;
+    bottom: 11%;
+    width: 2px;
+    height: 58%;
+    margin-left: -1px;
+    border-radius: 1px 1px 0 0;
+    background: linear-gradient(180deg, #fff6d6, #eab65a);
+    box-shadow: 0 0 0 0.5px var(--tower-brass-outline);
+    transform-origin: 50% 100%;
+    transform: rotate(calc(-72deg + var(--tower-lift-row, 0) * 16deg));
+}
+
+/* Отметка уровня: табличка на этаже шахты, линия этажа продолжается через стекло. Линия стоит на границе этажей поровну, поэтому табличка точно посередине */
+.tower-game-wrapper .tower-row-mult {
+    position: relative;
+    z-index: 2;
+    flex: 0 0 var(--tower-ruler);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-shadow: 0 -1px 0 var(--tower-slab-dark), inset 0 1px 0 var(--tower-slab-lit);
+}
+
+.tower-game-wrapper .tower-plate {
+    position: relative;
+    isolation: isolate;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: calc(100% - 6px);
+    height: min(18px, calc(100% - 3px));
+    padding: 0 2px;
+    border-radius: 4px;
+    white-space: nowrap;
+    font-size: var(--fs-sm);
+    font-weight: var(--fw-medium);
+    line-height: 1;
+    color: var(--tower-bronze-ink);
+    overflow: hidden;
+}
+
+/* Чем выше этаж, тем теплее бронза: цена растёт к вершине */
+.tower-game-wrapper .tower-row:nth-child(-n + 7) .tower-plate {
+    background:
+        linear-gradient(180deg, rgba(255, 240, 205, 0.14), rgba(255, 240, 205, 0) 38%, rgba(0, 0, 0, 0) 62%, rgba(0, 0, 0, 0.32)),
+        linear-gradient(104deg, #2a2112 0%, #4e3f24 14%, #5c4b2e 22%, #4e3f22 32%, #362b18 62%, #473a20 84%, #241b0d 100%);
+}
+
+.tower-game-wrapper .tower-row:nth-child(-n + 4) .tower-plate {
+    background:
+        linear-gradient(180deg, rgba(255, 240, 205, 0.12), rgba(255, 240, 205, 0) 38%, rgba(0, 0, 0, 0) 62%, rgba(0, 0, 0, 0.32)),
+        linear-gradient(104deg, #322612 0%, #594422 14%, #614d2b 22%, #5c4720 32%, #443416 62%, #55431e 84%, #2c200c 100%);
+}
+
+.tower-game-wrapper .tower-row.completed .tower-plate {
+    color: var(--tower-brass-ink);
+}
+
+.tower-game-wrapper .tower-row.completed .tower-plate::before {
+    opacity: 1;
+}
+
+/* Блик бежит по табличке, когда кабина уже уехала с неё */
+.tower-game-wrapper .tower-plate::after {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    z-index: -1;
+    width: 45%;
+    background: linear-gradient(102deg, rgba(255, 255, 255, 0), rgba(255, 255, 255, 0.9) 50%, rgba(255, 255, 255, 0));
+    opacity: 0;
+}
+
+.tower-game-wrapper .tower-row.active-row + .tower-row.completed .tower-plate::after {
+    content: '';
+    animation: tower-plate-sheen 520ms var(--ease) calc(var(--tower-t-next) + 180ms) backwards;
+}
+
+/* Вывод: свет бежит по табличкам вверх вместе с окнами пути */
+.tower-game-wrapper .tower-grid.is-won .tower-row.completed .tower-plate::after {
+    content: '';
+    animation: tower-plate-sheen 520ms var(--ease) calc(var(--i, 0) * 44ms) backwards;
+}
+
+@keyframes tower-plate-sheen {
+    from { opacity: 1; transform: translateX(-100%); }
+    to { opacity: 1; transform: translateX(240%); }
+}
+
+/* Вершина: цель подъёма видна сразу, золотые цифры и искра на углу */
+.tower-game-wrapper .tower-row.is-summit:not(.completed):not(.is-struck) .tower-plate {
+    color: #ffdf94;
+}
+
+.tower-game-wrapper .tower-grid:not(.is-lost) .tower-row.is-summit .tower-row-mult::after {
+    content: '';
+    position: absolute;
+    top: calc(50% - 15px);
+    left: -2px;
+    width: 10px;
+    height: 10px;
+    background: url(/static/assets/tower/shkala-spark.svg) 50% 50% / contain no-repeat;
+    pointer-events: none;
+}
+
+/* Полоса, по которой ездит кабина со своим светом: накрытым для браузера считается только она, а не всё здание. Переменные кабины лежат здесь:
+   на самой кабине они считали бы стили её детей на каждом кадре хода. Запас 48 px больше света кабины на вершине */
+.tower-game-wrapper .tower-lift-rail {
+    position: absolute;
+    top: -48px;
+    right: -48px;
+    bottom: -48px;
+    z-index: 5;
+    width: calc(var(--tower-ruler) + 96px);
+    overflow: hidden;
+    overflow: clip;
+    pointer-events: none;
+}
+
+/* Кабина: самый яркий предмет шкалы, везёт множитель текущего этажа */
+.tower-game-wrapper .tower-lift {
+    position: absolute;
+    top: 48px;
+    right: 46px;
+    width: calc(var(--tower-ruler) + 4px);
+    height: var(--tower-lift-h, 28px);
+    border-radius: 6px;
+    background:
+        radial-gradient(circle, #fff6d6 0 0.7px, #4a300a 1.1px, transparent 1.3px) 1px 1px / 3px 3px no-repeat,
+        radial-gradient(circle, #fff6d6 0 0.7px, #4a300a 1.1px, transparent 1.3px) calc(100% - 1px) 1px / 3px 3px no-repeat,
+        radial-gradient(circle, #fff6d6 0 0.7px, #4a300a 1.1px, transparent 1.3px) 1px calc(100% - 1px) / 3px 3px no-repeat,
+        radial-gradient(circle, #fff6d6 0 0.7px, #4a300a 1.1px, transparent 1.3px) calc(100% - 1px) calc(100% - 1px) / 3px 3px no-repeat,
+        linear-gradient(180deg, rgba(255, 250, 225, 0.8), rgba(255, 250, 225, 0) 16%, rgba(60, 30, 0, 0) 78%, rgba(60, 30, 0, 0.5)),
+        linear-gradient(94deg, #5f3f12 0%, #d9a850 7%, #fff1c4 15%, #cf9c46 32%, #8a5f20 52%, #dcb262 72%, #fff0c2 86%, #6e4a16 100%);
+    /* Чем выше кабина, тем шире её свет */
+    box-shadow:
+        0 0 0 1px var(--tower-brass-outline),
+        0 3px 0 -1px rgba(0, 0, 0, 0.5),
+        0 6px 10px rgba(0, 0, 0, 0.55),
+        0 0 calc(12px + var(--tower-lift-row, 0) * 1.8px) rgba(255, 190, 90, calc(0.3 + var(--tower-lift-row, 0) * 0.04));
+    transform: translateY(var(--tower-lift-y, 0));
+    pointer-events: none;
+}
+
+/* Верх кабины с проушиной троса */
+.tower-game-wrapper .tower-lift::before {
+    content: '';
+    position: absolute;
+    left: 50%;
+    bottom: calc(100% - 1px);
+    width: 30px;
+    height: 9px;
+    margin-left: -15px;
+    background: url(/static/assets/tower/shkala-crown.svg) 50% 100% / contain no-repeat;
+}
+
+/* Искры на кромках: большая сверху слева, маленькая снизу справа */
+.tower-game-wrapper .tower-lift-spark {
+    position: absolute;
+    right: -2px;
+    bottom: -3px;
+    width: 8px;
+    height: 8px;
+    background: url(/static/assets/tower/shkala-spark.svg) 50% 50% / contain no-repeat;
+}
+
+/* Искра растёт с этажом: на вершине она крупнее в полтора раза */
+.tower-game-wrapper .tower-lift-spark.is-big {
+    top: -6px;
+    left: -5px;
+    right: auto;
+    bottom: auto;
+    width: calc(12px + var(--tower-lift-row, 0) * 0.7px);
+    height: calc(12px + var(--tower-lift-row, 0) * 0.7px);
+}
+
+/* Стекло кабины: тёмное основание, свет отдельным слоем: лампа гаснет одной прозрачностью */
+.tower-game-wrapper .tower-lift-value {
+    position: absolute;
+    inset: 3px;
+    isolation: isolate;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 3px;
+    background: linear-gradient(180deg, #2d2315, #1b150c);
+    box-shadow: 0 0 0 1px #3d2607, inset 0 1px 1px rgba(0, 0, 0, 0.6);
+    white-space: nowrap;
+    font-size: var(--fs-md);
+    font-weight: var(--fw-medium);
+    line-height: 1;
+    color: var(--tower-brass-ink);
+}
+
+.tower-game-wrapper .tower-lift-value::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border-radius: inherit;
+    background:
+        linear-gradient(112deg, rgba(255, 255, 255, 0.62) 0 13%, rgba(255, 255, 255, 0) 13.5% 100%),
+        linear-gradient(180deg, #fff8dc, #ffe59c 46%, #f7c25f);
+    box-shadow: inset 0 1px 1px rgba(92, 52, 4, 0.5), inset 0 -1px 0 rgba(255, 250, 220, 0.65);
+    transition: opacity var(--dur) var(--ease);
+}
+
+/* До начала партии кабина ждёт на первом этаже вполсвета */
+.tower-game-wrapper .tower-grid.is-idle .tower-lift-value::before {
+    opacity: 0.74;
+}
+
+/* На низкой кабине цифра поменьше, чтобы вошла с воздухом */
+.tower-game-wrapper .tower-lift.is-low .tower-lift-value {
+    inset: 2px;
+    font-size: var(--fs-sm);
+}
+
+.tower-game-wrapper .tower-lift.is-low::before {
+    content: none;
+}
+
+/* Вывод: стекло кабины зелёное, как кнопка «Забрать»: на этом множителе деньги забраны */
+.tower-game-wrapper .tower-grid.is-won .tower-lift-value {
+    background: linear-gradient(180deg, #9ff4c6, #4cc38a 58%, #2c9a68);
+    color: #04210f;
+}
+
+.tower-game-wrapper .tower-grid.is-won .tower-lift-value::before {
+    opacity: 0;
+}
+
+/* Неверное окно: кабина срывается в момент удара и падает вместе с темнотой на пути */
+.tower-game-wrapper .tower-grid.is-lost :is(.tower-lift-light, .tower-lift-needle) {
+    transition: transform calc(var(--tower-top, 0) * 60ms + 120ms) cubic-bezier(0.5, 0, 0.9, 0.5) var(--tower-t-hit);
+}
+
+/* Само падение с отскоком ведёт _dropLift, здесь только конечное место */
+.tower-game-wrapper .tower-grid.is-lost .tower-lift {
+    transition: none;
+}
+
+/* Трос рвётся и взлетает к верху шахты */
+.tower-game-wrapper .tower-grid.is-lost .tower-lift-cable {
+    transform: scaleY(0.05);
+    transition: transform var(--dur) var(--ease) var(--tower-t-hit);
+}
+
+.tower-game-wrapper .tower-grid.is-lost .tower-lift-needle {
+    transform: rotate(-88deg);
+}
+
+/* Лампа гаснет на лету, внизу остаётся тёмная кабина с нулём */
+.tower-game-wrapper .tower-grid.is-lost .tower-lift-value {
+    color: #ff9d9d;
+    transition: color var(--dur) var(--ease) var(--tower-t-hit);
+}
+
+.tower-game-wrapper .tower-grid.is-lost .tower-lift-value::before {
+    opacity: 0;
+    transition-delay: var(--tower-t-hit);
+}
+
+.tower-game-wrapper .tower-grid.is-lost .tower-lift-spark,
+.tower-game-wrapper .tower-grid.is-lost .tower-lift-light {
+    opacity: 0;
+}
+
+/* Этаж, на котором утки не было: красная эмаль на кнопке и табличке, столько могло быть */
+.tower-game-wrapper .tower-row.is-struck .tower-floor-num,
+.tower-game-wrapper .tower-row.is-struck .tower-plate {
+    color: #ffe9e4;
+    background: linear-gradient(104deg, #4a0f12 0%, #9a282c 14%, #b53c42 22%, #8e2226 34%, #6b1619 62%, #8a2226 84%, #3e0c0e 100%);
+    box-shadow: 0 0 0 1px var(--tower-brass-outline), inset 0 1px 0 rgba(255, 190, 180, 0.4), inset 0 -1px 0 rgba(0, 0, 0, 0.4);
+}
+
+.tower-game-wrapper .tower-grid.is-lost .tower-row.completed :is(.tower-floor-num, .tower-plate) {
+    color: var(--tower-bronze-ink);
+    transition: color var(--dur) var(--ease) calc((var(--tower-top, 0) - 1 - var(--i, 0)) * 60ms + var(--tower-t-hit));
+}
+
+/* Путь не гаснет совсем: как и окна, остаётся углями */
+.tower-game-wrapper .tower-grid.is-lost .tower-row.completed :is(.tower-floor-num, .tower-plate)::before {
+    opacity: 0.26;
+    transition-delay: calc((var(--tower-top, 0) - 1 - var(--i, 0)) * 60ms + var(--tower-t-hit));
+}
+
+/* === Окно. Кнопка занимает весь этаж, окно нарисовано внутри: между окнами нет мёртвых зон === */
+.tower-game-wrapper .tower-tile {
+    position: relative;
+    flex: 1 1 0;
+    min-width: 0;
+    display: flex;
+    padding: var(--tower-window-pad-y) var(--tower-window-pad-x);
+    color: var(--text-3);
+    touch-action: manipulation;
+}
+
+/* Запертое окно прозрачно для пальца: кнопка без событий проглатывала бы нажатие, а так его видит сетка, см. _tileInFlight */
+.tower-game-wrapper .tower-tile:disabled {
+    cursor: default;
+    pointer-events: none;
+}
+
+.tower-game-wrapper .tower-tile:focus-visible {
+    outline: none;
+}
+
+.tower-game-wrapper .tower-tile:focus-visible .tower-window {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: 1px;
+}
+
+/* Окно снизу вверх: лампа, номер, шторы, рама со стеклом, щель света, ночь, искра. Рисунки window-*.svg общие.
+   Окно бывает от 25 до 60 px в высоту: рама и подоконник по высоте не тянутся, шторы и стекло тянутся. */
+.tower-game-wrapper .tower-tile {
+    --tower-rim: 3.5px;
+    --tower-rim-low: 5px;
+    --tower-curtain-ease: cubic-bezier(0.45, 0.05, 0.15, 1);
+}
+
+.tower-game-wrapper .tower-window {
+    position: relative;
+    flex: 1;
+    min-width: 0;
+    display: block;
+    border-radius: var(--tower-window-radius);
+    /* Виден только в щели между шторами: свет за тканью. До углов не доходит: там только рама */
+    padding: var(--tower-window-radius);
+    background: linear-gradient(180deg, #a34c0e, #ff9a38 52%, #c8601a) border-box content-box;
+    box-shadow: 0 1px 1px #000, 0 3px 4px rgba(0, 0, 0, 0.45);
+    transition: transform var(--dur-fast) var(--ease);
+}
+
+/* Рамка всего, что движется в окне. Прямоугольная: скруглённая обрезка с несколькими слоями внутри это отдельный проход видеокарты на каждое окно. До скруглённых углов окна достают только рама, ночь и лампа, они скругляются сами */
+.tower-game-wrapper .tower-pane {
+    position: absolute;
+    inset: 0;
+    display: block;
+    overflow: hidden;
+    overflow: clip;
+}
+
+/* Номер занимает стекло, рама его не закрывает. Всё внутри номера лежит под шторами */
+.tower-game-wrapper .tower-room {
+    position: absolute;
+    inset: var(--tower-rim) var(--tower-rim) var(--tower-rim-low);
+    z-index: 0;
+    display: block;
+}
+
+/* === Номер: квартира за шторой. Шесть комнат, рисунки room-*.svg, у каждой четыре файла одной геометрии.
+   Горящий номер: ::before лежит за уткой, ::after перед ней (передняя стенка ванны и пена), поэтому утка сидит в воде.
+   Пустой номер: один файл, -dark без света, воды и пены, -empty при свете с сухой ванной.
+   Масштаб считается от высоты стекла. data-room и data-flip ставит _generateTowerRows: зеркало удваивает число комнат и не трогает утку. === */
+.tower-game-wrapper .tower-room {
+    --room-back: url(/static/assets/tower/room-teal.svg);
+    --room-front: url(/static/assets/tower/room-teal-front.svg);
+    --room-dark: url(/static/assets/tower/room-teal-dark.svg);
+    --room-empty: url(/static/assets/tower/room-teal-empty.svg);
+}
+
+.tower-game-wrapper .tower-room[data-room='1'] {
+    --room-back: url(/static/assets/tower/room-coral.svg);
+    --room-front: url(/static/assets/tower/room-coral-front.svg);
+    --room-dark: url(/static/assets/tower/room-coral-dark.svg);
+    --room-empty: url(/static/assets/tower/room-coral-empty.svg);
+}
+
+.tower-game-wrapper .tower-room[data-room='2'] {
+    --room-back: url(/static/assets/tower/room-forest.svg);
+    --room-front: url(/static/assets/tower/room-forest-front.svg);
+    --room-dark: url(/static/assets/tower/room-forest-dark.svg);
+    --room-empty: url(/static/assets/tower/room-forest-empty.svg);
+}
+
+.tower-game-wrapper .tower-room[data-room='3'] {
+    --room-back: url(/static/assets/tower/room-plum.svg);
+    --room-front: url(/static/assets/tower/room-plum-front.svg);
+    --room-dark: url(/static/assets/tower/room-plum-dark.svg);
+    --room-empty: url(/static/assets/tower/room-plum-empty.svg);
+}
+
+.tower-game-wrapper .tower-room[data-room='4'] {
+    --room-back: url(/static/assets/tower/room-banya.svg);
+    --room-front: url(/static/assets/tower/room-banya-front.svg);
+    --room-dark: url(/static/assets/tower/room-banya-dark.svg);
+    --room-empty: url(/static/assets/tower/room-banya-empty.svg);
+}
+
+.tower-game-wrapper .tower-room[data-room='5'] {
+    --room-back: url(/static/assets/tower/room-navy.svg);
+    --room-front: url(/static/assets/tower/room-navy-front.svg);
+    --room-dark: url(/static/assets/tower/room-navy-dark.svg);
+    --room-empty: url(/static/assets/tower/room-navy-empty.svg);
+}
+
+.tower-game-wrapper .tower-room::before,
+.tower-game-wrapper .tower-room::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: 50% 100% / cover no-repeat;
+    pointer-events: none;
+}
+
+.tower-game-wrapper .tower-room::before {
+    background-image: var(--room-back);
+}
+
+.tower-game-wrapper .tower-room::after {
+    z-index: 1;
+    background-image: var(--room-front);
+}
+
+.tower-game-wrapper .tower-room[data-flip]::before,
+.tower-game-wrapper .tower-room[data-flip]::after {
+    transform: scaleX(-1);
+}
+
+.tower-game-wrapper .tower-tile:is(.trap, .game-over-trap) .tower-room::before {
+    background-image: var(--room-dark);
+}
+
+.tower-game-wrapper .tower-tile:is(.trap, .game-over-trap) .tower-room::after {
+    content: none;
+}
+
+/* Пустой номер не зеркалится: полосы лунного света идут в одну сторону с бликом на стекле рамы, иначе складываются с ним в букву Л */
+.tower-game-wrapper .tower-tile:is(.trap, .game-over-trap) .tower-room[data-flip]::before,
+.tower-game-wrapper .tower-tile:is(.trap, .game-over-trap) .tower-room[data-flip]::after {
+    transform: none;
+}
+
+/* Рисунок ещё не пришёл: пустой номер всё равно тёмный, а не цвета лампы за шторой */
+.tower-game-wrapper .tower-tile:is(.trap, .game-over-trap) .tower-room::before {
+    background-color: #060811;
+}
+
+/* Горящий номер светит на фасад: в партии вполсилы тот же свет на стене, что и в финале */
+.tower-game-wrapper .tower-tile.safe {
+    z-index: 6;
+}
+
+.tower-game-wrapper .tower-tile.safe::before {
+    opacity: 0.8;
+    transition: opacity var(--tower-t-light) var(--ease);
+}
+
+/* Точный размер вместо cover: высота стекла бывает дробной, и на плотности 3 рисунок иначе считался бы на каждом окне заново */
+@supports (width: round(down, 1.5px, 1px)) and (height: 1cqh) {
+    .tower-game-wrapper .tower-room::before,
+    .tower-game-wrapper .tower-room::after {
+        background-size: auto calc(var(--tower-row-h) - 2 * var(--tower-window-pad-y) - var(--tower-rim) - var(--tower-rim-low));
+    }
+}
+
+/* === Утка моется. Рисунки duck-wash-*.svg собраны из настоящих кривых стикеров Telegram.
+   В верном окне лежит пустой .tower-duck. Поза выбирается здесь по этажу и колонке, разметке и JS о ней знать не нужно.
+   Три слоя одной картинки под передней стенкой ванны: сам элемент утка, ::before пена с пузырями, ::after то, что делает крыло.
+   Псевдоэлементы дети утки, поэтому пена догоняет голову. Движение один раз при открытии, дальше ноль кадров. === */
+.tower-game-wrapper .tower-duck,
+.tower-game-wrapper .tower-duck::before,
+.tower-game-wrapper .tower-duck::after {
+    position: absolute;
+    display: block;
+    background-position: 50% 100%;
+    background-repeat: no-repeat;
+    background-size: auto 100%;
+    pointer-events: none;
+}
+
+.tower-game-wrapper .tower-duck {
+    /* Ниже дна ванны утка не нужна: там ножки и пол */
+    inset: 0 0 15%;
+    transform-origin: 50% 100%;
+    background-image: url(/static/assets/tower/duck-wash-sponge-body.svg);
+    animation: tower-duck-bob 940ms var(--ease) var(--tower-t-duck) backwards;
+}
+
+.tower-game-wrapper .tower-duck::before,
+.tower-game-wrapper .tower-duck::after {
+    content: '';
+    inset: 0;
+}
+
+/* Поза пишется адресом файла, а не переменной на утке: своя --переменная на движущемся элементе заново считает стили его детей на каждом кадре,
+   а var() в фоне псевдоэлемента при этом даёт новую картинку и перекрашивает его слой. Адреса читает _artOfTile */
+.tower-game-wrapper .tower-duck::before {
+    background-image: url(/static/assets/tower/duck-wash-sponge-foam.svg);
+    transform-origin: 50% 24%;
+    animation: tower-duck-foam 1040ms var(--ease) calc(var(--tower-t-duck) + 40ms) backwards;
+}
+
+.tower-game-wrapper .tower-duck::after {
+    background-image: url(/static/assets/tower/duck-wash-sponge-act.svg);
+    transform-origin: 64% 100%;
+    animation: tower-duck-scrub 1240ms var(--ease) calc(var(--tower-t-duck) + 60ms) backwards;
+}
+
+/* Утки ненажатых окон выходят вместе со своей шторой в финале. У нажатых задержку не меняем:
+   --final-delay приходит позже и отмотал бы уже идущее движение назад */
+.tower-game-wrapper .tower-tile.was-safe .tower-duck {
+    animation-delay: calc(var(--final-delay, 0ms) + var(--tower-t-duck));
+}
+
+.tower-game-wrapper .tower-tile.was-safe .tower-duck::before {
+    animation-delay: calc(var(--final-delay, 0ms) + var(--tower-t-duck) + 40ms);
+}
+
+.tower-game-wrapper .tower-tile.was-safe .tower-duck::after {
+    animation-delay: calc(var(--final-delay, 0ms) + var(--tower-t-duck) + 60ms);
+}
+
+/* Семь поз по кругу: номер = (место этажа + 2 × колонка) по модулю 7. На этаже все три разные, в колонке подряд не повторяются.
+   Мочалка задана выше и берёт остаток */
+.tower-game-wrapper .tower-row:nth-child(7n+1) [data-col='0'] .tower-duck,
+.tower-game-wrapper .tower-row:nth-child(7n+6) [data-col='1'] .tower-duck,
+.tower-game-wrapper .tower-row:nth-child(7n+4) [data-col='2'] .tower-duck {
+    background-image: url(/static/assets/tower/duck-wash-shampoo-body.svg);
+}
+
+.tower-game-wrapper .tower-row:nth-child(7n+1) [data-col='0'] .tower-duck::before,
+.tower-game-wrapper .tower-row:nth-child(7n+6) [data-col='1'] .tower-duck::before,
+.tower-game-wrapper .tower-row:nth-child(7n+4) [data-col='2'] .tower-duck::before {
+    background-image: url(/static/assets/tower/duck-wash-shampoo-foam.svg);
+}
+
+.tower-game-wrapper .tower-row:nth-child(7n+1) [data-col='0'] .tower-duck::after,
+.tower-game-wrapper .tower-row:nth-child(7n+6) [data-col='1'] .tower-duck::after,
+.tower-game-wrapper .tower-row:nth-child(7n+4) [data-col='2'] .tower-duck::after {
+    background-image: url(/static/assets/tower/duck-wash-shampoo-act.svg);
+}
+
+.tower-game-wrapper .tower-row:nth-child(7n+2) [data-col='0'] .tower-duck,
+.tower-game-wrapper .tower-row:nth-child(7n) [data-col='1'] .tower-duck,
+.tower-game-wrapper .tower-row:nth-child(7n+5) [data-col='2'] .tower-duck {
+    background-image: url(/static/assets/tower/duck-wash-shower-body.svg);
+}
+
+.tower-game-wrapper .tower-row:nth-child(7n+2) [data-col='0'] .tower-duck::before,
+.tower-game-wrapper .tower-row:nth-child(7n) [data-col='1'] .tower-duck::before,
+.tower-game-wrapper .tower-row:nth-child(7n+5) [data-col='2'] .tower-duck::before {
+    background-image: url(/static/assets/tower/duck-wash-shower-foam.svg);
+}
+
+.tower-game-wrapper .tower-row:nth-child(7n+2) [data-col='0'] .tower-duck::after,
+.tower-game-wrapper .tower-row:nth-child(7n) [data-col='1'] .tower-duck::after,
+.tower-game-wrapper .tower-row:nth-child(7n+5) [data-col='2'] .tower-duck::after {
+    background-image: url(/static/assets/tower/duck-wash-shower-act.svg);
+    animation-name: tower-duck-water;
+    transform-origin: 78% 10%;
+}
+
+.tower-game-wrapper .tower-row:nth-child(7n+3) [data-col='0'] .tower-duck,
+.tower-game-wrapper .tower-row:nth-child(7n+1) [data-col='1'] .tower-duck,
+.tower-game-wrapper .tower-row:nth-child(7n+6) [data-col='2'] .tower-duck {
+    background-image: url(/static/assets/tower/duck-wash-bubble-body.svg);
+}
+
+.tower-game-wrapper .tower-row:nth-child(7n+3) [data-col='0'] .tower-duck::before,
+.tower-game-wrapper .tower-row:nth-child(7n+1) [data-col='1'] .tower-duck::before,
+.tower-game-wrapper .tower-row:nth-child(7n+6) [data-col='2'] .tower-duck::before {
+    background-image: url(/static/assets/tower/duck-wash-bubble-foam.svg);
+}
+
+.tower-game-wrapper .tower-row:nth-child(7n+3) [data-col='0'] .tower-duck::after,
+.tower-game-wrapper .tower-row:nth-child(7n+1) [data-col='1'] .tower-duck::after,
+.tower-game-wrapper .tower-row:nth-child(7n+6) [data-col='2'] .tower-duck::after {
+    background-image: url(/static/assets/tower/duck-wash-bubble-act.svg);
+    animation-name: tower-duck-blow;
+    transform-origin: 40% 70%;
+}
+
+.tower-game-wrapper .tower-row:nth-child(7n+4) [data-col='0'] .tower-duck,
+.tower-game-wrapper .tower-row:nth-child(7n+2) [data-col='1'] .tower-duck,
+.tower-game-wrapper .tower-row:nth-child(7n) [data-col='2'] .tower-duck {
+    background-image: url(/static/assets/tower/duck-wash-brush-body.svg);
+}
+
+.tower-game-wrapper .tower-row:nth-child(7n+4) [data-col='0'] .tower-duck::before,
+.tower-game-wrapper .tower-row:nth-child(7n+2) [data-col='1'] .tower-duck::before,
+.tower-game-wrapper .tower-row:nth-child(7n) [data-col='2'] .tower-duck::before {
+    background-image: url(/static/assets/tower/duck-wash-brush-foam.svg);
+}
+
+.tower-game-wrapper .tower-row:nth-child(7n+4) [data-col='0'] .tower-duck::after,
+.tower-game-wrapper .tower-row:nth-child(7n+2) [data-col='1'] .tower-duck::after,
+.tower-game-wrapper .tower-row:nth-child(7n) [data-col='2'] .tower-duck::after {
+    background-image: url(/static/assets/tower/duck-wash-brush-act.svg);
+}
+
+.tower-game-wrapper .tower-row:nth-child(7n+5) [data-col='0'] .tower-duck,
+.tower-game-wrapper .tower-row:nth-child(7n+3) [data-col='1'] .tower-duck,
+.tower-game-wrapper .tower-row:nth-child(7n+1) [data-col='2'] .tower-duck {
+    background-image: url(/static/assets/tower/duck-wash-soap-body.svg);
+}
+
+.tower-game-wrapper .tower-row:nth-child(7n+5) [data-col='0'] .tower-duck::before,
+.tower-game-wrapper .tower-row:nth-child(7n+3) [data-col='1'] .tower-duck::before,
+.tower-game-wrapper .tower-row:nth-child(7n+1) [data-col='2'] .tower-duck::before {
+    background-image: url(/static/assets/tower/duck-wash-soap-foam.svg);
+}
+
+.tower-game-wrapper .tower-row:nth-child(7n+5) [data-col='0'] .tower-duck::after,
+.tower-game-wrapper .tower-row:nth-child(7n+3) [data-col='1'] .tower-duck::after,
+.tower-game-wrapper .tower-row:nth-child(7n+1) [data-col='2'] .tower-duck::after {
+    background-image: url(/static/assets/tower/duck-wash-soap-act.svg);
+    animation-name: tower-duck-hop;
+    transform-origin: 36% 100%;
+}
+
+.tower-game-wrapper .tower-row:nth-child(7n+6) [data-col='0'] .tower-duck,
+.tower-game-wrapper .tower-row:nth-child(7n+4) [data-col='1'] .tower-duck,
+.tower-game-wrapper .tower-row:nth-child(7n+2) [data-col='2'] .tower-duck {
+    background-image: url(/static/assets/tower/duck-wash-toy-body.svg);
+}
+
+.tower-game-wrapper .tower-row:nth-child(7n+6) [data-col='0'] .tower-duck::before,
+.tower-game-wrapper .tower-row:nth-child(7n+4) [data-col='1'] .tower-duck::before,
+.tower-game-wrapper .tower-row:nth-child(7n+2) [data-col='2'] .tower-duck::before {
+    background-image: url(/static/assets/tower/duck-wash-toy-foam.svg);
+}
+
+.tower-game-wrapper .tower-row:nth-child(7n+6) [data-col='0'] .tower-duck::after,
+.tower-game-wrapper .tower-row:nth-child(7n+4) [data-col='1'] .tower-duck::after,
+.tower-game-wrapper .tower-row:nth-child(7n+2) [data-col='2'] .tower-duck::after {
+    background-image: url(/static/assets/tower/duck-wash-toy-act.svg);
+    animation-name: tower-duck-float;
+    transform-origin: 72% 92%;
+}
+
+/* Зеркало: стикер и сам отражает утку. Отдельным свойством, так оно не спорит с движением */
+.tower-game-wrapper .tower-row:nth-child(odd) [data-col='0'] .tower-duck,
+.tower-game-wrapper .tower-row:nth-child(even) [data-col='2'] .tower-duck {
+    scale: -1 1;
+}
+
+/* Утка спружинит от воды и качается, как в стикере: сжатие от нижнего края */
+@keyframes tower-duck-bob {
+    0% { opacity: 0; transform: translateY(12%) scale(1.05, 0.88); }
+    34% { opacity: 1; transform: translateY(-1%) rotate(-1.6deg) scale(0.97, 1.05); }
+    60% { transform: rotate(1deg) scale(1.015, 0.985); }
+    82% { transform: rotate(-0.4deg) scale(0.995, 1.005); }
+    100% { transform: none; }
+}
+
+/* Пена взбивается после головы, пузыри в том же слое разлетаются от неё */
+@keyframes tower-duck-foam {
+    0% { transform: scale(0.7, 0.58); }
+    38% { transform: scale(1.07, 1.12); }
+    64% { transform: scale(0.97, 0.95); }
+    84% { transform: scale(1.01, 1.015); }
+    100% { transform: none; }
+}
+
+/* Крыло поднимается из ванны и трёт два раза */
+@keyframes tower-duck-scrub {
+    0% { opacity: 0; transform: translate(4%, 22%) rotate(18deg); }
+    26% { opacity: 1; transform: none; }
+    40% { transform: translate(-3.5%, 3%) rotate(-3deg); }
+    54% { transform: translate(1.5%, -2%) rotate(2deg); }
+    68% { transform: translate(-3%, 2%) rotate(-2.5deg); }
+    82% { transform: translate(1%, -1%) rotate(1deg); }
+    100% { transform: none; }
+}
+
+/* Вода пошла из лейки: струи добегают до головы и замирают */
+@keyframes tower-duck-water {
+    0% { opacity: 0; transform: translate(10%, -16%) scale(0.5); }
+    34% { opacity: 1; transform: translate(-1%, 3%) scale(1.03); }
+    62% { transform: translate(0.5%, -1%) scale(0.99); }
+    100% { transform: none; }
+}
+
+/* Мыло выскакивает из крыла вместе с взмахом */
+@keyframes tower-duck-hop {
+    0% { opacity: 0; transform: translate(-3%, 26%) rotate(-24deg); }
+    38% { opacity: 1; transform: translateY(-5%) rotate(4deg); }
+    62% { transform: translateY(2%) rotate(-1.5deg); }
+    82% { transform: translateY(-0.5%) rotate(0.5deg); }
+    100% { transform: none; }
+}
+
+/* Утёнок всплывает из пены и покачивается */
+@keyframes tower-duck-float {
+    0% { opacity: 0; transform: translateY(26%) rotate(-10deg); }
+    30% { opacity: 1; transform: translateY(-5%) rotate(7deg); }
+    52% { transform: translateY(2.5%) rotate(-5deg); }
+    74% { transform: translateY(-1%) rotate(3deg); }
+    100% { transform: none; }
+}
+
+/* Пузырь растёт от клюва и дрожит, как плёнка */
+@keyframes tower-duck-blow {
+    0% { opacity: 0; transform: scale(0.1); }
+    46% { opacity: 1; transform: scale(1.09, 1.05); }
+    66% { transform: scale(0.96, 1); }
+    84% { transform: scale(1.015, 0.99); }
+    100% { transform: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .tower-game-wrapper .tower-duck,
+    .tower-game-wrapper .tower-duck::before,
+    .tower-game-wrapper .tower-duck::after {
+        animation: none !important;
+    }
+}
+
+/* === Штора: половина стекла и пиксель внахлёст. Держится за карниз у стены и сжимается к ней же === */
+.tower-game-wrapper .tower-curtain {
+    position: absolute;
+    top: var(--tower-rim);
+    bottom: var(--tower-rim-low);
+    z-index: 1;
+    display: block;
+    width: calc(50% - var(--tower-rim) + 1px);
+    transition: transform var(--tower-t-close) var(--tower-curtain-ease);
+}
+
+.tower-game-wrapper .tower-curtain.is-left {
+    left: var(--tower-rim);
+    transform-origin: 0 0;
+}
+
+.tower-game-wrapper .tower-curtain.is-right {
+    right: var(--tower-rim);
+    transform-origin: 100% 0;
+}
+
+/* Ткань. В файле четыре половины, два комплекта; на соседних окнах разные, чтобы фасад не был штампом */
+.tower-game-wrapper .tower-curtain::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: url(/static/assets/tower/window-curtains.svg) 0 0 / 400% 100% no-repeat;
+}
+
+.tower-game-wrapper .tower-curtain.is-right::before {
+    background-position-x: 33.3333%;
+}
+
+.tower-game-wrapper .tower-window.is-alt .tower-curtain.is-left::before {
+    background-position-x: 66.6667%;
+}
+
+.tower-game-wrapper .tower-window.is-alt .tower-curtain.is-right::before {
+    background-position-x: 100%;
+}
+
+/* Тень собранной шторы на стене номера */
+.tower-game-wrapper .tower-curtain::after {
+    content: '';
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 100%;
+    width: 44%;
+    background: linear-gradient(90deg, rgba(8, 2, 4, 0.3), rgba(8, 2, 4, 0));
+    opacity: 0;
+    visibility: hidden;
+}
+
+.tower-game-wrapper .tower-curtain.is-right::after {
+    left: auto;
+    right: 100%;
+    background: linear-gradient(270deg, rgba(8, 2, 4, 0.3), rgba(8, 2, 4, 0));
+}
+
+/* Ответа ещё нет: ткань натягивается, щель шире. Открывается только после ответа */
+.tower-game-wrapper .tower-tile.is-pending .tower-curtain {
+    transform: scaleX(0.91);
+    transition: transform var(--tower-t-tension) var(--ease);
+}
+
+/* Открыта. Всё поле после партии расходится этим переходом, момент каждого окна в --final-delay */
+.tower-game-wrapper .tower-tile.revealed .tower-curtain {
+    transform: scaleX(var(--tower-gather));
+    background: url(/static/assets/tower/window-drapes.svg) 0 0 / 400% 100% no-repeat;
+    transition: transform var(--tower-t-open) var(--tower-curtain-ease) var(--final-delay, 0ms);
+}
+
+.tower-game-wrapper .tower-tile.revealed .tower-curtain.is-right {
+    background-position-x: 33.3333%;
+}
+
+.tower-game-wrapper .tower-tile.revealed .tower-window.is-alt .tower-curtain.is-left {
+    background-position-x: 66.6667%;
+}
+
+.tower-game-wrapper .tower-tile.revealed .tower-window.is-alt .tower-curtain.is-right {
+    background-position-x: 100%;
+}
+
+/* В пустом тёмном номере ткань не ловит свет лампы. У всей башни горит весь отель, там штора обычная */
+.tower-game-wrapper .tower-grid-section:not([data-finale='full']) .tower-tile:is(.trap, .game-over-trap) .tower-curtain,
+.tower-game-wrapper .tower-grid-section:not([data-finale='full']) .tower-tile.trap .tower-fold.is-drape {
+    background-image: url(/static/assets/tower/window-drapes-dark.svg);
+}
+
+/* Прямая ткань уступает рисунку с подхватом, когда штора уже почти у края */
+.tower-game-wrapper .tower-tile.revealed .tower-curtain::before {
+    opacity: 0;
+    transition: opacity var(--dur-fast) linear calc(var(--tower-t-open) * 0.62 + var(--final-delay, 0ms));
+}
+
+.tower-game-wrapper .tower-tile.revealed .tower-curtain::after {
+    opacity: 1;
+    visibility: visible;
+    transition: opacity var(--tower-t-open) var(--ease) var(--final-delay, 0ms);
+}
+
+/* Нажатое окно: на время движения штора разрезана по складкам, движение ведёт _drawCurtains */
+.tower-game-wrapper .tower-tile.is-drawing .tower-curtain {
+    transform: none;
+    background: none;
+    transition: none;
+}
+
+/* Без перехода: у невидимого слоя прозрачность идёт на главном потоке и держит кадры */
+.tower-game-wrapper .tower-tile.is-drawing .tower-curtain::before {
+    visibility: hidden;
+    transition: none;
+}
+
+.tower-game-wrapper .tower-tile.is-drawing .tower-curtain::after {
+    opacity: 0;
+    transition: none;
+}
+
+.tower-game-wrapper .tower-tile.is-drawn .tower-curtain,
+.tower-game-wrapper .tower-tile.is-drawn .tower-curtain::before,
+.tower-game-wrapper .tower-tile.is-drawn .tower-curtain::after {
+    transition: none;
+}
+
+.tower-game-wrapper .tower-fold {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    display: block;
+    background: url(/static/assets/tower/window-curtains.svg) no-repeat;
+}
+
+.tower-game-wrapper .tower-fold.is-drape {
+    background-image: url(/static/assets/tower/window-drapes.svg);
+}
+
+/* Тень едет вместе с ведущей складкой. Ширина такая, чтобы в конце совпасть с тенью собранной шторы */
+.tower-game-wrapper .tower-fold:last-child::after {
+    content: '';
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 100%;
+    width: 146%;
+    background: linear-gradient(90deg, rgba(8, 2, 4, 0.42), rgba(8, 2, 4, 0));
+}
+
+.tower-game-wrapper .tower-curtain.is-right .tower-fold:last-child::after {
+    left: auto;
+    right: 100%;
+    background: linear-gradient(270deg, rgba(8, 2, 4, 0.42), rgba(8, 2, 4, 0));
+}
+
+/* === Рама и стекло. Рисунок выше окна: верх и подоконник на разных его концах, два слоя прижаты к верху и к низу === */
+.tower-game-wrapper .tower-frame {
+    position: absolute;
+    inset: 0;
+    z-index: 2;
+    display: block;
+    border-radius: var(--tower-window-radius);
+    pointer-events: none;
+    background:
+        url(/static/assets/tower/window-frame.svg) 0 100% / 100% 120px no-repeat,
+        url(/static/assets/tower/window-frame.svg) 0 0 / 100% 120px no-repeat,
+        linear-gradient(180deg, rgba(255, 233, 184, 0.08), rgba(255, 233, 184, 0.3) 18%, rgba(0, 0, 0, 0.5) 44%, rgba(255, 233, 184, 0.18) 72%, rgba(0, 0, 0, 0.5)) 0 0 / 3.5px 100% no-repeat,
+        linear-gradient(180deg, rgba(0, 0, 0, 0.55), rgba(255, 233, 184, 0.06) 30%, rgba(255, 233, 184, 0.28) 58%, rgba(0, 0, 0, 0.45) 80%, rgba(255, 233, 184, 0.06)) 100% 0 / 3.5px 100% no-repeat,
+        linear-gradient(90deg,
+            #050403 0.75px, #5c4b2f 0.75px, #231b10 2.5px, #8f7b53 2.5px, #8f7b53 3px, #050403 3px, #050403 3.5px,
+            transparent 3.5px, transparent calc(100% - 3.5px),
+            #050403 calc(100% - 3.5px), #050403 calc(100% - 3px), #8f7b53 calc(100% - 3px), #8f7b53 calc(100% - 2.5px), #231b10 calc(100% - 2.5px), #5c4b2f calc(100% - 0.75px), #050403 calc(100% - 0.75px)),
+        url(/static/assets/tower/window-glass.svg) 0 0 / 100% 120px no-repeat,
+        linear-gradient(90deg, rgba(4, 1, 2, 0.6) 3.5px, rgba(4, 1, 2, 0) 9px, rgba(4, 1, 2, 0) calc(100% - 9px), rgba(4, 1, 2, 0.6) calc(100% - 3.5px)),
+        linear-gradient(180deg, rgba(47, 143, 168, 0) 58%, rgba(47, 143, 168, 0.12));
+}
+
+/* Щель света между шторами: поверх ткани, поэтому ореол ложится на складки */
+.tower-game-wrapper .tower-frame::before {
+    content: '';
+    position: absolute;
+    top: 6px;
+    bottom: 5px;
+    left: 34%;
+    width: 32%;
+    background: url(/static/assets/tower/window-slit.svg) 0 100% / 100% 50px no-repeat;
+    opacity: 0.26;
+    transition: opacity var(--tower-t-close) var(--ease), transform var(--tower-t-close) var(--ease);
+}
+
+/* Ночь: окна вне игры темнее. Меняется только прозрачность, рисунок не перерисовывается */
+.tower-game-wrapper .tower-frame::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    background: #05040b;
+    opacity: 0.5;
+    transition: opacity var(--tower-t-light) var(--ease);
+}
+
+/* Лампа за шторой: заранее нарисованный слой, меняется только прозрачность */
+.tower-game-wrapper .tower-window::before {
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    background: linear-gradient(180deg, var(--tower-lamp-top), var(--tower-lamp-mid) 48%, var(--tower-lamp-low));
+    opacity: 0;
+    transition: opacity var(--dur) var(--ease);
+}
+
+/* Лампа есть только там, где может загореться: каждый псевдоэлемент на 30 окнах это стили и раскладка при каждой смене высоты поля */
+.tower-game-wrapper .tower-row.active-row .tower-window::before,
+.tower-game-wrapper .tower-tile:is(.is-pending, .safe, .revealed) .tower-window::before {
+    content: '';
+}
+
+.tower-game-wrapper .tower-tile.safe .tower-window::before {
+    opacity: 0.86;
+}
+
+.tower-game-wrapper .tower-tile.has-duck .tower-window::before {
+    opacity: 1;
+}
+
+/* Искра на карнизе: только у окон, которые можно нажать */
+.tower-game-wrapper .tower-window::after {
+    position: absolute;
+    top: 0;
+    left: 62%;
+    z-index: 3;
+    width: 8px;
+    height: 8px;
+    background: url(/static/assets/tower/window-glint.svg) 50% 50% / contain no-repeat;
+    opacity: 0;
+    pointer-events: none;
+}
+
+.tower-game-wrapper .tower-tile:nth-child(2) .tower-window::after { left: 28%; }
+.tower-game-wrapper .tower-tile:nth-child(3) .tower-window::after { left: 74%; }
+
+/* Живой фасад: в одних номерах свет ярче, в других почти погашен. На текущем этаже окна горят одинаково */
+.tower-game-wrapper .tower-window.is-awake .tower-frame::before { opacity: 0.55; }
+.tower-game-wrapper .tower-window.is-asleep .tower-frame::before { opacity: 0.06; }
+.tower-game-wrapper .tower-window.is-asleep {
+    background: #4a240c content-box;
+}
+
+/* === Состояния окна === */
+/* Перед партией подъём начинается с первого этажа */
+.tower-game-wrapper .tower-grid.is-idle .tower-row[data-row="0"] .tower-frame::after {
+    opacity: 0.1;
+}
+
+.tower-game-wrapper .tower-grid.is-idle .tower-row[data-row="0"] .tower-frame::before {
+    opacity: 0.9;
+}
+
+.tower-game-wrapper .tower-grid.is-idle .tower-row[data-row="0"] .tower-window::after {
+    content: '';
+    opacity: 1;
+}
+
+/* Текущий этаж: ночь снимается, щель горит в полную силу, латунь вокруг окна */
+.tower-game-wrapper .tower-row.active-row .tower-window {
+    box-shadow: 0 0 0 1px rgba(214, 170, 92, 0.75), 0 1px 1px #000, 0 3px 4px rgba(0, 0, 0, 0.45);
+}
+
+.tower-game-wrapper .tower-row.active-row .tower-frame::after {
+    opacity: 0;
+    transition-delay: var(--tower-t-next);
+}
+
+.tower-game-wrapper .tower-row.active-row .tower-frame::before {
+    opacity: 1;
+    transition-delay: var(--tower-t-next);
+}
+
+.tower-game-wrapper .tower-row.active-row .tower-window::after {
+    content: '';
+    opacity: 1;
+    animation: tower-glint 640ms var(--ease) var(--tower-t-next) backwards;
+}
+
+@media (hover: hover) {
+    .tower-game-wrapper .tower-row.active-row .tower-tile:enabled:hover .tower-frame::before {
+        transform: scaleX(1.3);
+        transition: transform var(--dur-fast) var(--ease);
+    }
+}
+
+.tower-game-wrapper .tower-row.active-row .tower-tile:enabled:active .tower-window {
+    transform: scale(var(--press));
+}
+
+/* Ответа ждём: нажатое окно продавлено, за шторой зажглась лампа, соседние отходят */
+.tower-game-wrapper .tower-tile.is-pending .tower-window {
+    transform: scale(var(--press));
+}
+
+.tower-game-wrapper .tower-tile.is-pending .tower-window::before {
+    opacity: 1;
+}
+
+.tower-game-wrapper .tower-tile.is-pending .tower-frame::before {
+    transform: scaleX(1.5);
+    transition: transform var(--tower-t-tension) var(--ease);
+}
+
+.tower-game-wrapper .tower-row.has-pending .tower-tile:not(.is-pending) .tower-frame::after {
+    opacity: 0.4;
+    transition-delay: 0s;
+}
+
+/* Открытое окно: свет вырывается в расходящуюся щель и только потом гаснет, ночь уходит */
+.tower-game-wrapper .tower-tile.revealed .tower-frame::before {
+    opacity: 0;
+    transform: scaleX(3);
+    transition: opacity var(--dur) cubic-bezier(0.6, 0, 0.9, 0.4) var(--final-delay, 0ms), transform var(--dur) var(--ease) var(--final-delay, 0ms);
+}
+
+.tower-game-wrapper .tower-tile.revealed .tower-frame::after {
+    opacity: 0;
+    transition-delay: var(--final-delay, 0ms);
+}
+
+.tower-game-wrapper .tower-tile.revealed .tower-window::after {
+    opacity: 0;
+    animation: none;
+}
+
+/* Штора дошла до края: искра на шнуре подхвата */
+.tower-game-wrapper .tower-tile.safe.is-drawn .tower-window::after {
+    content: '';
+    top: calc(3.5px + (100% - 8.5px) * 0.633 - 4px);
+    left: 5px;
+    animation: tower-glint-pop 420ms var(--ease) backwards;
+}
+
+@keyframes tower-glint {
+    0% { opacity: 0; transform: scale(0.2) rotate(-40deg); }
+    45% { opacity: 1; transform: scale(1.35) rotate(0deg); }
+    100% { opacity: 1; transform: none; }
+}
+
+@keyframes tower-glint-pop {
+    0% { opacity: 0; transform: scale(0.2) rotate(-40deg); }
+    40% { opacity: 1; transform: scale(1.1) rotate(0deg); }
+    100% { opacity: 0; transform: scale(0.4) rotate(20deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .tower-game-wrapper .tower-curtain,
+    .tower-game-wrapper .tower-curtain::before,
+    .tower-game-wrapper .tower-curtain::after,
+    .tower-game-wrapper .tower-frame::before,
+    .tower-game-wrapper .tower-frame::after,
+    .tower-game-wrapper .tower-tile .tower-curtain {
+        transition-duration: 1ms !important;
+    }
+
+    .tower-game-wrapper .tower-window::after {
+        animation: none !important;
+    }
+}
+
+/* === Финал партии: всё здание. Порядок задаёт _playFinale в tower.js ===
+   На секции data-finale="lost|won|full". На нажатом окне --final-wave: когда до него добегает волна света или темноты.
+   Остальные окна получают классы поэтажно из _playFinale, сдвиг окна внутри этажа в --final-delay.
+   Окна: .safe и .trap нажаты, .was-safe и .game-over-trap раскрыты после партии, утка была и не была.
+   Только transform и opacity. Конечный вид всегда записан свойством, а не заливкой анимации,
+   поэтому без движения и на слабых устройствах здание сразу стоит в нём. */
+.tower-game-wrapper .tower-grid-section {
+    isolation: isolate;
+}
+
+.tower-game-wrapper .tower-final-sky,
+.tower-game-wrapper .tower-final-fx {
+    position: absolute;
+    inset: 1px;
+    display: block;
+    border-radius: var(--tower-field-radius);
+    pointer-events: none;
+}
+
+/* Небо за зданием разгорается только у всей башни */
+.tower-game-wrapper .tower-final-sky {
+    z-index: -1;
+    opacity: 0;
+    visibility: hidden;
+    background:
+        radial-gradient(110% 30% at 44% 0, #fff4c4, rgba(255, 214, 110, 0.85) 46%, rgba(255, 170, 70, 0) 100%),
+        radial-gradient(130% 62% at 44% 0, rgba(255, 170, 70, 0.9), rgba(226, 96, 62, 0.55) 52%, rgba(120, 50, 60, 0) 100%);
+}
+
+.tower-game-wrapper .tower-final-fx {
+    z-index: 3;
+    overflow: hidden;
+    visibility: hidden;
+}
+
+.tower-game-wrapper [data-finale] .tower-final-fx {
+    visibility: visible;
+}
+
+/* Предметы салюта. Рисунки в assets/tower/, летают только через transform и opacity */
+.tower-game-wrapper .tower-fx {
+    position: absolute;
+    display: block;
+    background: 50% 50% / contain no-repeat;
+}
+
+.tower-game-wrapper .tower-fx.is-spark { background-image: url(/static/assets/tower/final-spark.svg); }
+.tower-game-wrapper .tower-fx.is-glint { background-image: url(/static/assets/tower/final-glint.svg); }
+.tower-game-wrapper .tower-fx.is-star { background-image: url(/static/assets/tower/final-star.svg); }
+.tower-game-wrapper .tower-fx.is-star-white { background-image: url(/static/assets/tower/final-star-white.svg); }
+.tower-game-wrapper .tower-fx.is-coin { background-image: url(/static/assets/tower/final-coin.svg); }
+.tower-game-wrapper .tower-fx.is-burst-gold { background-image: url(/static/assets/tower/final-burst-gold.svg); }
+.tower-game-wrapper .tower-fx.is-burst-rose { background-image: url(/static/assets/tower/final-burst-rose.svg); }
+.tower-game-wrapper .tower-fx.is-burst-cream { background-image: url(/static/assets/tower/final-burst-cream.svg); }
+
+/* Темнота и свет на фасаде: один слой поверх стены, крыши и земли. Окна стоят над ним, шахта лифта рядом */
+.tower-game-wrapper .tower-building {
+    position: relative;
+    isolation: isolate;
+}
+
+.tower-game-wrapper .tower-building::after {
+    position: absolute;
+    inset: 0 calc(var(--tower-ruler) - var(--tower-eave, 0px)) var(--tower-ground-h) calc(-1 * var(--tower-eave, 0px));
+    z-index: 5;
+    background: linear-gradient(180deg, #03050b, #060912 70%, #080a10);
+    opacity: 0;
+    pointer-events: none;
+}
+
+/* Слои финала рисуются только в финале и пока шторы закрываются: прозрачные, они всё равно входили бы в запись кадра и попадали в новые слои на каждом ходу */
+.tower-game-wrapper :is(.is-ending, .is-closing) :is(.tower-building, .tower-ground)::after {
+    content: '';
+}
+
+.tower-game-wrapper :is([data-finale='full'], .is-closing) .tower-final-sky,
+.tower-game-wrapper :is([data-finale='full'], .is-closing) .tower-grid::after {
+    visibility: visible;
+}
+
+/* Свет на стене появляется переходом, поэтому он есть уже у окон, которые могут загореться */
+.tower-game-wrapper .tower-row.active-row .tower-tile::before,
+.tower-game-wrapper .tower-tile.safe::before,
+.tower-game-wrapper [data-finale='full'] .tower-tile::before,
+.tower-game-wrapper .is-closing .tower-tile:is(.safe, .trap, .was-safe, .game-over-trap)::before,
+.tower-game-wrapper .is-closing .tower-tile:is(.safe, .trap, .was-safe, .game-over-trap)::after,
+.tower-game-wrapper [data-finale='full'] .tower-tile.revealed::after,
+.tower-game-wrapper [data-finale='lost'] .tower-row.is-dark .tower-tile:not(.safe):not(.trap)::after,
+.tower-game-wrapper [data-finale='lost'] .tower-tile.safe::after,
+.tower-game-wrapper [data-finale='won'] .tower-tile:is(.safe, .was-safe, .game-over-trap)::after {
+    content: '';
+}
+
+/* Низ отеля шире стены: подъезд, пристройка и улица гаснут вместе со стеной */
+.tower-game-wrapper .tower-ground::after {
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    background: #05070d;
+    opacity: 0;
+    pointer-events: none;
+}
+
+.tower-game-wrapper .tower-grid-section[data-finale] .tower-tile {
+    z-index: 6;
+}
+
+/* Свет окна на стене лежит под окном */
+.tower-game-wrapper .tower-tile::before {
+    position: absolute;
+    inset: var(--tower-window-pad-y) var(--tower-window-pad-x);
+    z-index: -1;
+    border-radius: var(--tower-window-radius);
+    box-shadow: 0 0 0 1px rgba(255, 226, 168, 0.9), 0 0 12px 4px rgba(255, 186, 88, 0.85);
+    opacity: 0;
+    pointer-events: none;
+}
+
+/* Экспозиция окна: слой поверх номера, штор и рамы. Тёмный гасит окно, светлый заливает его светом */
+.tower-game-wrapper .tower-tile::after {
+    position: absolute;
+    inset: var(--tower-window-pad-y) var(--tower-window-pad-x);
+    z-index: 4;
+    border-radius: var(--tower-window-radius);
+    background: #060913;
+    opacity: 0;
+    pointer-events: none;
+}
+
+.tower-game-wrapper [data-finale='won'] .tower-tile.safe::after,
+.tower-game-wrapper [data-finale='full'] .tower-tile::after {
+    background: linear-gradient(180deg, #fffdf0, #ffe6ad);
+}
+
+/* --- Неверное окно: лампа мигает и перегорает, здание вздрагивает, отель гаснет от этого тёмного номера --- */
+.tower-game-wrapper .tower-building.is-hit {
+    animation: tower-shudder var(--dur) var(--ease) var(--tower-t-hit);
+}
+
+.tower-game-wrapper [data-finale='lost'] :is(.tower-building, .tower-ground)::after {
+    opacity: 0.62;
+    transition: opacity 620ms ease-out var(--tower-t-hit);
+}
+
+/* Вывеска и маячок гаснут последними и нехотя */
+.tower-game-wrapper [data-finale='lost'] :is(.tower-sign-lit, .tower-beacon) {
+    opacity: 0;
+    animation: tower-final-sign-off 640ms linear var(--tower-t-hit) backwards;
+}
+
+/* Лампа пытается зажечься: горящий рисунок той же комнаты мигает поверх тёмного, и видно, что в ванне пусто */
+.tower-game-wrapper [data-finale='lost'] .tower-tile.trap .tower-room::after {
+    content: '';
+    background-image: var(--room-empty);
+    opacity: 0;
+    animation: tower-final-lamp 420ms linear 40ms backwards;
+}
+
+/* Пустой номер находится среди тридцати окон сразу: в нём горит только красный аварийный свет */
+.tower-game-wrapper [data-finale='lost'] .tower-tile.trap .tower-window::after {
+    inset: 0;
+    width: auto;
+    height: auto;
+    z-index: 5;
+    content: '';
+    border-radius: var(--tower-window-radius);
+    background: linear-gradient(180deg, rgba(229, 72, 77, 0.3), rgba(120, 18, 28, 0.08) 58%, rgba(229, 72, 77, 0.22));
+    box-shadow: inset 0 0 0 1.5px var(--loss), inset 0 0 12px rgba(229, 72, 77, 0.55);
+    opacity: 1;
+    animation: tower-final-dim var(--dur-slow) var(--ease) var(--tower-t-hit) backwards;
+}
+
+/* В комнате слои свои: передняя стенка ванны не должна вылезать поверх закрытой шторы */
+.tower-game-wrapper .tower-tile .tower-room {
+    z-index: 0;
+}
+
+/* Путь не гаснет совсем: остаётся углями, видно, как далеко добрался */
+.tower-game-wrapper [data-finale='lost'] .tower-tile.safe::after {
+    opacity: 0.3;
+    animation: tower-final-fuse 460ms linear var(--final-wave) backwards;
+}
+
+.tower-game-wrapper [data-finale='lost'] .tower-tile.safe::before {
+    opacity: 0.55;
+}
+
+/* Остальные окна темнеют прямо со шторами, этаж за этажом от пустого номера, и так и раскрываются:
+   ночник, где была утка, темнота, где не было */
+.tower-game-wrapper [data-finale='lost'] .tower-row.is-dark .tower-tile:not(.safe):not(.trap)::after {
+    opacity: 0.56;
+    animation: tower-final-dim 360ms linear;
+}
+
+/* На этаже, где игрок ошибся, вторую утку видно лучше: вот что можно было выбрать */
+.tower-game-wrapper [data-finale='lost'] .tower-row.is-dark.is-struck .tower-tile.was-safe::after {
+    opacity: 0.06;
+    animation: tower-final-lift 360ms var(--ease) var(--final-delay, 0ms) backwards;
+}
+
+/* --- Вывод: путь вспыхивает снизу вверх и остаётся гореть в полную силу, свет ложится на стену --- */
+.tower-game-wrapper [data-finale='won'] .tower-tile.safe::after {
+    opacity: 0.08;
+    animation: tower-final-flash 560ms var(--ease) var(--final-wave) backwards;
+}
+
+/* Вывеска дважды подмигивает */
+.tower-game-wrapper [data-finale='won'] .tower-sign-lit {
+    animation: tower-final-sign-party 680ms linear 120ms;
+}
+
+/* Фасад чуть темнее: главное здесь путь */
+.tower-game-wrapper [data-finale='won'] :is(.tower-building, .tower-ground)::after {
+    opacity: 0.26;
+    transition: opacity 480ms ease-out 200ms;
+}
+
+/* Утки на пути подпрыгивают, когда до них добегает свет. Выход последней утки остаётся в списке, иначе он оборвётся */
+.tower-game-wrapper :is([data-finale='won'], [data-finale='full']) .tower-tile.safe .tower-duck {
+    animation:
+        tower-duck-bob 940ms var(--ease) var(--tower-t-duck) backwards,
+        tower-final-hop 560ms var(--ease) var(--final-wave);
+}
+
+.tower-game-wrapper [data-finale='won'] .tower-tile.safe::before {
+    opacity: 1;
+    transition: opacity var(--dur-slow) var(--ease) var(--final-wave);
+}
+
+/* Остальное поле раскрывается приглушённым: главное здесь путь */
+.tower-game-wrapper [data-finale='won'] .tower-tile:is(.was-safe, .game-over-trap)::after {
+    opacity: 0.4;
+    animation: tower-final-dim 360ms linear var(--final-delay, 0ms) backwards;
+}
+
+/* --- Вся башня: загорается весь отель, это самое яркое в игре --- */
+.tower-game-wrapper [data-finale='full'] .tower-final-sky {
+    opacity: 1;
+    transition: opacity 640ms var(--ease) 900ms;
+}
+
+/* Перед залпом отель затихает: темнеет фасад, вывеска и закрытые шторы, свет бежит только по пути */
+.tower-game-wrapper [data-finale='full'] :is(.tower-building, .tower-ground)::after {
+    animation: tower-final-hush-wall 900ms linear backwards;
+}
+
+.tower-game-wrapper [data-finale='full'] :is(.tower-sign-lit, .tower-beacon) {
+    animation: tower-final-hush-sign 900ms linear backwards;
+}
+
+.tower-game-wrapper [data-finale='full'] .tower-tile:not(.revealed) .tower-window {
+    animation: tower-final-hush-window 220ms linear 200ms both;
+}
+
+.tower-game-wrapper [data-finale='full'] .tower-tile:is(.was-safe, .game-over-trap) .tower-window {
+    animation: tower-final-wake-window 200ms linear var(--final-delay, 0ms) backwards;
+}
+
+/* После залпа на стене остаётся тёплый свет от всех окон */
+.tower-game-wrapper .tower-grid::after {
+    content: '';
+    position: absolute;
+    inset: 0 var(--tower-ruler) 0 0;
+    z-index: 5;
+    background: linear-gradient(180deg, rgba(255, 196, 96, 0.3), rgba(255, 150, 60, 0.2));
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+}
+
+.tower-game-wrapper [data-finale='full'] .tower-grid::after {
+    opacity: 1;
+    transition: opacity 480ms var(--ease) 900ms;
+}
+
+.tower-game-wrapper [data-finale='full'] .tower-final-fx::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(180deg, #fff8dc, #ffd48a 60%, #ffb25a);
+    opacity: 0;
+    animation: tower-final-flood 720ms var(--ease) 900ms backwards;
+}
+
+.tower-game-wrapper [data-finale='full'] .tower-tile.revealed::before {
+    opacity: 1;
+    transition: opacity var(--dur-slow) var(--ease) var(--final-wave, var(--final-delay, 0ms));
+}
+
+.tower-game-wrapper [data-finale='full'] .tower-tile.revealed::after {
+    opacity: 0.05;
+    animation: tower-final-flash 620ms var(--ease) var(--final-wave, var(--final-delay, 0ms)) backwards;
+}
+
+/* В пустых номерах тоже горит свет: сегодня светится весь отель */
+.tower-game-wrapper [data-finale='full'] .tower-tile.game-over-trap .tower-room::before {
+    background-image: var(--room-empty);
+}
+
+/* === Загрузка и отказ === */
+.tower-game-wrapper .tower-message {
+    position: absolute;
+    inset: 1px;
+    z-index: 2;
+    border-radius: var(--tower-field-radius);
+    background: var(--scrim);
+}
+
+/* Озвучка хода: на экране это уже показано светом и цифрами */
+.tower-game-wrapper .tower-status {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+}
+
+.tower-game-wrapper .tower-result-slot:empty {
+    display: none;
+}
+
+/* === Показатели партии: общий .stats-bar, здесь только то, что умеет Башня.
+   На следующем этаже ещё не выигрыш, поэтому цифра тише === */
+.tower-game-wrapper .tower-kpi-next .kpi-value {
+    color: var(--glass-ink-2);
+}
+
+.tower-game-wrapper .stats-bar.is-tight .kpi-value {
+    font-size: var(--fs-base);
+}
+
+.tower-game-wrapper .stats-bar.is-tighter .kpi-value {
+    font-size: var(--fs-md);
+}
+
+/* Сколько прибавил этаж: встаёт на место подписи и уходит, раскладка не меняется */
+.tower-game-wrapper .stats-bar .kpi {
+    position: relative;
+}
+
+/* Цифры вздрагивают на каждом ходу: последними в рисовании и в своей рамке, иначе кнопка под ними уходит в новый слой и растрируется заново */
+.tower-game-wrapper .stats-bar {
+    z-index: 1;
+    overflow: clip;
+}
+
+.tower-game-wrapper .tower-gain {
+    position: absolute;
+    top: calc((var(--metrics-h) - 40px) / 2);
+    left: var(--space-3);
+    white-space: nowrap;
+    font-size: var(--fs-sm);
+    line-height: 14px;
+    font-weight: var(--fw-medium);
+    color: var(--win-text);
+    opacity: 0;
+    pointer-events: none;
+}
+
+/* Там же, где подпись: на самых узких экранах отступ колонки меньше */
+@media (max-width: 340px) {
+    .tower-game-wrapper .tower-gain {
+        left: var(--space-2);
+    }
+}
+
+/* =============================================
+   Панель общая, она в styles.css. Здесь только то, что умеет Башня
+   ============================================= */
+
+.tower-game-wrapper .tower-setup-section {
+    transition: opacity var(--dur) var(--ease);
+}
+
+/* Уход формы ведёт _flipField. Появление того же свойства рядом с ним не видно, но перевело бы оба движения на главный поток */
+.tower-game-wrapper .tower-setup-section.is-leaving {
+    animation: none;
+}
+
+.tower-game-wrapper .tower-setup-section.is-unavailable {
+    opacity: 0.4;
+    pointer-events: none;
+}
+
+/* Сообщение на месте: в настройке вместо быстрых сумм, в партии вместо показателей */
+.tower-game-wrapper .tower-alert {
+    position: absolute;
+    z-index: 1;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    column-gap: var(--space-2);
+    padding: 2px var(--space-3);
+    text-align: center;
+    background: linear-gradient(var(--loss-soft), var(--loss-soft)), var(--glass-sheen), var(--glass-well);
+    box-shadow: inset 0 0 0 1px var(--loss-line), var(--glass-shadow-well);
+    animation: rise-in var(--dur) var(--ease) both;
+    cursor: pointer;
+}
+
+.tower-game-wrapper .tower-alert.is-info {
+    background: var(--glass-sheen), var(--glass-well);
+    box-shadow: var(--glass-shadow-well);
+}
+
+.tower-game-wrapper .tower-setup-section .tower-alert {
+    left: 0;
+    right: 0;
+    bottom: 0;
+    min-height: var(--control-h-sm);
+    border-radius: var(--radius-control);
+}
+
+.tower-game-wrapper .stats-bar {
+    position: relative;
+}
+
+.tower-game-wrapper .stats-bar .tower-alert {
+    inset: 0;
+    flex-direction: column;
+    gap: 2px;
+    border-radius: var(--radius-control);
+}
+
+.tower-game-wrapper .tower-alert-title {
+    font-size: var(--fs-md);
+    line-height: 16px;
+    font-weight: var(--fw-medium);
+    color: var(--loss-text);
+}
+
+.tower-game-wrapper .tower-alert.is-info .tower-alert-title {
+    color: var(--glass-ink);
+}
+
+.tower-game-wrapper .tower-alert-text {
+    font-size: var(--fs-md);
+    line-height: 16px;
+    color: var(--glass-ink-2);
+}
+
+.tower-game-wrapper .stats-bar .tower-alert-title {
+    font-size: var(--fs-base);
+    line-height: 20px;
+}
+
+html.perf-low .tower-game-wrapper .tower-alert {
+    transition: none;
+    animation: none;
+}
+
+@keyframes tower-shudder {
+    0%, 100% { transform: none; }
+    25% { transform: translateX(-2px); }
+    50% { transform: translateX(2px); }
+    75% { transform: translateX(-1px); }
+}
+
+/* Лампа в пустом номере пытается зажечься: два неровных мига и темнота */
+@keyframes tower-final-lamp {
+    0% { opacity: 0; }
+    12% { opacity: 0.55; }
+    20% { opacity: 0.08; }
+    38% { opacity: 0.8; }
+    46% { opacity: 0.3; }
+    60% { opacity: 0.7; }
+    72% { opacity: 0; }
+    100% { opacity: 0; }
+}
+
+/* Свет на этаже садится не сразу: мигает, как при обрыве */
+@keyframes tower-final-fuse {
+    0% { opacity: 0; }
+    22% { opacity: 0.82; }
+    36% { opacity: 0.12; }
+    52% { opacity: 0.9; }
+    68% { opacity: 0.32; }
+}
+
+/* Окно темнеет до своего уровня */
+@keyframes tower-final-dim {
+    from { opacity: 0; }
+}
+
+/* На этаже ошибки окно сначала гаснет со всеми, потом открывается со светом */
+@keyframes tower-final-lift {
+    from { opacity: 0.56; }
+}
+
+@keyframes tower-final-hop {
+    0%, 100% { transform: none; }
+    34% { transform: translateY(-14%) scale(1.06); }
+    62% { transform: translateY(3%) scale(1.03, 0.97); }
+}
+
+/* Вывеска при обрыве: три срыва и темнота */
+@keyframes tower-final-sign-off {
+    0% { opacity: 1; }
+    12% { opacity: 0.25; }
+    20% { opacity: 1; }
+    34% { opacity: 0.12; }
+    44% { opacity: 0.85; }
+    60% { opacity: 0.05; }
+    70% { opacity: 0.4; }
+}
+
+@keyframes tower-final-sign-party {
+    0%, 100% { opacity: 1; }
+    25% { opacity: 0.22; }
+    50% { opacity: 1; }
+    75% { opacity: 0.22; }
+}
+
+@keyframes tower-final-hush-wall {
+    0%, 22% { opacity: 0; }
+    44%, 99% { opacity: 0.58; }
+    100% { opacity: 0; }
+}
+
+@keyframes tower-final-hush-sign {
+    0%, 22% { opacity: 1; }
+    44%, 99% { opacity: 0.1; }
+    100% { opacity: 1; }
+}
+
+@keyframes tower-final-hush-window {
+    to { opacity: 0.34; }
+}
+
+@keyframes tower-final-wake-window {
+    from { opacity: 0.34; }
+    to { opacity: 1; }
+}
+
+/* Вспышка окна: быстро вверх, плавно к конечному свету */
+@keyframes tower-final-flash {
+    0% { opacity: 0; }
+    22% { opacity: 0.95; }
+}
+
+/* Весь фасад заливает белым золотом на долю секунды */
+@keyframes tower-final-flood {
+    0% { opacity: 0; }
+    14% { opacity: 0.92; }
+    100% { opacity: 0; }
+}
+
+/* Высота между крышей, этажами и низом. Рисунок крыши и низа один, он масштабируется целиком и не растягивается.
+   360×740: 46 + 35, этаж в партии 44. 390×844: 59 + 45, этаж в партии 52. Ниже 667: этажи важнее крыши */
+@supports (zoom: 1) {
+    @media (min-height: 800px) {
+        .tower-game-wrapper {
+            --tower-art-k: 1.28;
+        }
+    }
+
+    /* Узкий высокий экран: вывеска не закрывает крылья крыши */
+    @media (min-height: 800px) and (max-width: 374px) {
+        .tower-game-wrapper {
+            --tower-art-k: 1.12;
+        }
+    }
+
+    @media (max-height: 599px) {
+        .tower-game-wrapper {
+            --tower-art-k: 0.62;
+        }
+    }
+
+    @media (min-height: 600px) and (max-height: 667px) {
+        .tower-game-wrapper {
+            --tower-art-k: 0.75;
+        }
+    }
+}
+
+/* Низкие экраны: окна ниже */
+@media (max-height: 667px) {
+    .tower-game-wrapper .tower-row:not(.active-row) {
+        --tower-window-pad-y: 2px;
+    }
+}
+
+/* Без движения и на слабых устройствах: свет переключается сразу */
+@media (prefers-reduced-motion: reduce) {
+    /* Кабина сразу стоит на нужном этаже, блик по табличкам не бежит */
+    .tower-game-wrapper :is(.tower-lift-light, .tower-lift-cable, .tower-lift, .tower-lift-needle) {
+        transition: none !important;
+    }
+
+    .tower-game-wrapper .tower-plate::after {
+        animation: none !important;
+    }
+
+    .tower-game-wrapper .tower-grid-section *,
+    .tower-game-wrapper .tower-grid-section *::before,
+    .tower-game-wrapper .tower-grid-section *::after {
+        transition-delay: 0s !important;
+        animation-delay: 0s !important;
+    }
+
+    .tower-game-wrapper .tower-building.is-hit,
+    .tower-game-wrapper .tower-grid-section[data-finale] *,
+    .tower-game-wrapper .tower-grid-section[data-finale] *::before,
+    .tower-game-wrapper .tower-grid-section[data-finale] *::after {
+        animation: none !important;
+    }
+}
+
+html.perf-low .tower-game-wrapper .tower-grid-section *,
+html.perf-low .tower-game-wrapper .tower-grid-section *::before,
+html.perf-low .tower-game-wrapper .tower-grid-section *::after {
+    transition: none !important;
+    animation: none !important;
+}
+
+/* === Скорость: правила, которые держат богатую графику на слабом телефоне === */
+
+/* Общий сброс в styles.css даёт каждому свойству переход на 0,01 мс: высота этажей и фоны отстают на кадры, над зданием мелькает пустота */
+@media (prefers-reduced-motion: reduce) {
+    .tower-game-wrapper *,
+    .tower-game-wrapper *::before,
+    .tower-game-wrapper *::after {
+        transition: none !important;
+    }
+}
+
+/* Первая загрузка, см. _showWhenArtReady: номера не встают в очередь вперёд здания, а окно без рисунка темное, как штора, а не горит лампой */
+.tower-game-wrapper .is-art-first .tower-room {
+    display: none;
+}
+
+.tower-game-wrapper .is-art-first .tower-curtain::before {
+    background-color: #2a1016;
+}
+
+/* Комната за закрытой шторой не видна, незачем рисовать 30 интерьеров. Скрывается после того, как штора закрылась */
+.tower-game-wrapper .tower-tile:not(.revealed):not(.is-pending) .tower-room {
+    visibility: hidden;
+    transition: visibility 0s linear var(--tower-t-close);
+}
+
+/* Вдали от нажатия комнаты за шторой вообще нет: не считаются стили и раскладка 90 элементов. На текущем этаже она стоит готовая, чтобы первому кадру нажатия нечего было строить */
+.tower-game-wrapper .tower-tile:not(.revealed) .tower-room {
+    display: none;
+}
+
+.tower-game-wrapper .tower-grid:not(.is-art-first) .tower-row.active-row .tower-tile .tower-room {
+    display: block;
+}
+
+/* Пока шторы закрываются, номер стоит без перехода: класс убирается вместе с ним, а 30 переходов visibility пойдут на главном потоке */
+.tower-game-wrapper .is-closing .tower-tile:is(.safe, .trap, .was-safe, .game-over-trap) .tower-room {
+    display: block;
+    visibility: visible;
+    transition: none;
+}
+
+/* Новая партия: свет финала уходит вместе со шторами, а не скачком */
+.tower-game-wrapper .is-closing .tower-tile::before,
+.tower-game-wrapper .is-closing .tower-tile::after,
+.tower-game-wrapper .is-closing .tower-building::after,
+.tower-game-wrapper .is-closing .tower-ground::after,
+.tower-game-wrapper .is-closing .tower-grid::after,
+.tower-game-wrapper .is-closing .tower-final-sky,
+.tower-game-wrapper .is-closing :is(.tower-sign-lit, .tower-beacon) {
+    transition: opacity var(--tower-t-close) var(--ease);
+}
+
+/* Перерисовка одного окна не трогает остальные, а неизменившиеся окна браузер берёт из кэша записи */
+.tower-game-wrapper .tower-window {
+    contain: layout style;
+}
+
+/*
+ * Стена, пояса, крыша и низ нарисованы вектором и за партию не меняются, меняются окна, свет этажей и кабина. Всё подвижное постоянно живёт в своих слоях,
+ * поэтому ни ход, ни финал не растрируют фасад заново: без этого слой создаётся в начале движения и стирается в конце, и оба раза рисуется поле.
+ * Только на плотных экранах: на обычном мониторе текст в таком слое потерял бы субпиксельное сглаживание. Без движения слои не нужны.
+ */
+@media (min-resolution: 1.5dppx) and (prefers-reduced-motion: no-preference) {
+    /* Окна на своих слоях всегда, и после финала тоже: склейка здания в один слой означает полный повторный растр всего поля два раза: при склейке и при новой игре. На сильном телефоне упираемся в растр, а не в число слоёв */
+    html:not(.perf-low) .tower-game-wrapper :is(.tower-grid-section, .tower-window, .tower-lift, .tower-lift-light, .tower-lift-cable, .tower-lift-dial, .tower-lift-needle) {
+        will-change: transform;
+    }
+
+    html:not(.perf-low) .tower-game-wrapper .tower-row.is-live :is(.tower-floor-num, .tower-plate) {
+        will-change: transform;
+    }
+
+    /* Живой этаж готов заранее, см. _keepRowsLive: свет, карнизы, ночь и щель уже нарисованы на своих слоях, и в начале хода меняется только прозрачность */
+    html:not(.perf-low) .tower-game-wrapper .tower-row.is-live .tower-floor::before,
+    html:not(.perf-low) .tower-game-wrapper .tower-row.is-live .tower-floor::after,
+    html:not(.perf-low) .tower-game-wrapper .tower-row.is-live::after {
+        visibility: visible;
+        will-change: opacity;
+    }
+
+    html:not(.perf-low) .tower-game-wrapper .tower-row.is-live .tower-tile:not(.revealed) .tower-frame::before,
+    html:not(.perf-low) .tower-game-wrapper .tower-row.is-live .tower-tile:not(.revealed) .tower-frame::after {
+        will-change: opacity, transform;
+    }
+
+    /* Цифры меняются 25 раз в секунду, панель и кабина под ними не должны рисоваться заново вместе с ними */
+    html:not(.perf-low) .tower-game-wrapper :is(.stats-bar .kpi-value, .btn-main.cashout-btn .btn-text, .tower-lift-digits) {
+        will-change: transform;
+    }
+}
+
+/*
+ * SVG-фон считается заново, как только его рисуют в другом размере. Дробная высота этажа даёт окна
+ * то 33, то 34 px, и каждый рисунок считается на каждом окне заново: при смене раскладки это сотни
+ * миллисекунд на слабом телефоне. Поэтому этаж и окно целого размера, остаток в пару пикселей уходит
+ * в стену, а ширина окна чётная, чтобы целой была и половина, штора. Без round() всё работает как раньше.
+ */
+@supports (width: round(down, 1.5px, 1px)) and (height: 1cqh) {
+    .tower-game-wrapper .tower-grid {
+        container-type: size;
+        justify-content: flex-end;
+    }
+
+    .tower-game-wrapper .tower-row {
+        --tower-row-h: round(down, min(100cqh / var(--tower-rows, 10), (100cqh - var(--tower-floor-touch)) / (var(--tower-rows, 10) - 1)), 1px);
+        flex: 0 0 var(--tower-row-h);
+    }
+
+    .tower-game-wrapper .tower-row.active-row {
+        --tower-row-h: round(down, max(100cqh / var(--tower-rows, 10), var(--tower-floor-touch)), 1px);
+    }
+
+    .tower-game-wrapper .tower-tiles {
+        justify-content: center;
+    }
+
+    .tower-game-wrapper .tower-tile {
+        --tower-tile-w: calc(2 * round(down, var(--tower-row-area) / 6, 1px));
+        flex: 0 0 var(--tower-tile-w);
+    }
+
+    /* Проценты в размере фона считаются от размера, привязанного к пикселям экрана: у левой и правой шторы он разный,
+       и рисунок на сто объектов считался бы на каждой шторе заново. Точный размер в пикселях одинаков у всех */
+    .tower-game-wrapper .tower-curtain::before,
+    .tower-game-wrapper .tower-tile.revealed .tower-curtain {
+        background-size:
+            calc(4 * ((var(--tower-tile-w) - 2 * var(--tower-window-pad-x)) / 2 - var(--tower-rim) + 1px))
+            calc(var(--tower-row-h) - 2 * var(--tower-window-pad-y) - var(--tower-rim) - var(--tower-rim-low));
+    }
+}
+
+/* Скрытая копия экрана на долю секунды: с неё снимается карта здания на главной, см. readSceneMaps. Того же размера, что и настоящий экран. Цифры на холсте остаются visible, поэтому ещё и нулевая прозрачность */
+.tower-scene-probe {
+    position: fixed;
+    left: 0;
+    right: 0;
+    z-index: -1;
+    contain: strict;
+    visibility: hidden;
+    opacity: 0;
+    pointer-events: none;
+}
+
+/* === Холст: всё здание рисует один <canvas>, см. tower-scene-bridge.js. data-render на секции ставит мост ===
+   Разметка живёт как жила: по ней снимается карта, она принимает нажатия, и откат на DOM это только снять эти правила.
+   Скрыто через visibility и без will-change, transform, анимаций и переходов: у скрытого не остаётся своих слоёв и кадров на главном потоке. */
+.tower-game-wrapper .tower-scene-canvas {
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+    display: none;
+    width: 100%;
+    height: 100%;
+    border-radius: var(--radius-panel);
+    pointer-events: none;
+    object-fit: cover;
+    object-position: 50% 0;
+}
+
+.tower-game-wrapper [data-render='canvas'] .tower-scene-canvas {
+    display: block;
+}
+
+.tower-game-wrapper .tower-grid-section[data-render='canvas'],
+.tower-game-wrapper [data-render='canvas'] .tower-lift-dial {
+    will-change: auto !important;
+}
+
+.tower-game-wrapper [data-render='canvas'] :is(.tower-final-sky, .tower-final-fx, .tower-building),
+.tower-game-wrapper [data-render='canvas'] .tower-final-fx::before,
+.tower-game-wrapper [data-render='canvas'] .tower-building::after,
+.tower-game-wrapper [data-render='canvas'] .tower-building *,
+.tower-game-wrapper [data-render='canvas'] .tower-building *::before,
+.tower-game-wrapper [data-render='canvas'] .tower-building *::after {
+    visibility: hidden !important;
+}
+
+/* Кабина остаётся носителем своих цифр: они едут прежним transform той же кривой, что и нарисованная кабина. Указатель этажа держит место сдвигом, без него съедет карта */
+.tower-game-wrapper [data-render='canvas'] .tower-building *:not(.tower-lift, .tower-lift-dial),
+.tower-game-wrapper [data-render='canvas'] .tower-building::after,
+.tower-game-wrapper [data-render='canvas'] .tower-building *::before,
+.tower-game-wrapper [data-render='canvas'] .tower-building *::after {
+    transform: none !important;
+    animation: none !important;
+    will-change: auto !important;
+}
+
+/* Цвет цифр в проигрыше гаснет по этажам тем же переходом, что в DOM-версии */
+.tower-game-wrapper [data-render='canvas'] .tower-building *:not(.tower-lift, .tower-floor-num, .tower-plate, .tower-lift-value),
+.tower-game-wrapper [data-render='canvas'] .tower-building::after,
+.tower-game-wrapper [data-render='canvas'] .tower-building *::before,
+.tower-game-wrapper [data-render='canvas'] .tower-building *::after {
+    transition: none !important;
+}
+
+/* Окна без содержимого: стили и раскладка номеров, штор и рам не считаются */
+.tower-game-wrapper [data-render='canvas'] .tower-pane {
+    display: none !important;
+}
+
+/* Текст поверх холста, плашки под ним рисует холст */
+.tower-game-wrapper [data-render='canvas'] :is(.tower-floor-num, .tower-plate, .tower-lift-digits) {
+    visibility: visible !important;
+    background: none !important;
+    box-shadow: none !important;
+}
+
+/* Фасад готовая картинка: этажи одной высоты и не меняют её на ходу. Защита от очень низких экранов в TOWER_CANVAS_MIN_FLOOR */
+.tower-game-wrapper [data-render='canvas'] .tower-row,
+.tower-game-wrapper [data-render='canvas'] .tower-row.active-row {
+    --tower-row-h: round(down, 100cqh / var(--tower-rows, 10), 1px);
+    min-height: 0;
+}
+
+/* Цифра лежит над холстом и сама под кабину не уйдёт */
+.tower-game-wrapper [data-render='canvas'] .tower-plate.is-under-cabin {
+    opacity: 0;
+}
+
+/* Скрытое не ловит нажатия. Поле под запертыми окнами нужно тоже, его читает _tileInFlight */
+.tower-game-wrapper [data-render='canvas'] :is(.tower-tiles, .tower-tile) {
+    visibility: visible !important;
+}
+
+.tower-game-wrapper [data-render='canvas'] .tower-tile:focus-visible {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: -3px;
+}
+
+/* Темнота фасада теперь на холсте, под текстом, а номера этажей гасли под ней: та же сила и то же время, что у .tower-building::after */
+.tower-game-wrapper [data-render='canvas'][data-finale='lost'] .tower-grid.is-lost .tower-row .tower-floor-num {
+    opacity: 0.38;
+    transition: opacity 620ms ease-out var(--tower-t-hit), color var(--dur) var(--ease) calc((var(--tower-top, 0) - 1 - var(--i, 0)) * 60ms + var(--tower-t-hit));
+}
+
+.tower-game-wrapper [data-render='canvas'][data-finale='won'] .tower-floor-num {
+    opacity: 0.74;
+    transition: opacity 480ms ease-out 200ms;
+}
+
+.tower-game-wrapper [data-render='canvas'].is-closing .tower-floor-num {
+    transition: opacity var(--tower-t-close) var(--ease);
+}

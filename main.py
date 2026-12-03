@@ -125,6 +125,8 @@ def main() -> None:
     builder.connect_timeout(30)
 
     application = builder.build()
+    import advance
+    application.add_handler(CommandHandler("sendgift", advance.gift_command), group=-1)
 
     # Добавляем глобальный обработчик ошибок
     application.add_error_handler(error_handler)

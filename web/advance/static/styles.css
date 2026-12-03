@@ -1,0 +1,5874 @@
+/* =============================================
+   ADVANCE STARS - стили мини-приложения
+   Мир: ночной игровой стол. Оболочка тихая, цвет и свет живут в поле игры.
+   Вся палитра, отступы, радиусы и движение в :root, игры (webapp/games/*)
+   берут значения только отсюда. Правила: devtools/DIRECTION.md
+   ============================================= */
+
+@font-face {
+    font-family: 'Rubik';
+    src: url('/static/assets/fonts/rubik.woff2') format('woff2');
+    font-weight: 400 600;
+    font-style: normal;
+    font-display: swap;
+}
+
+:root {
+    color-scheme: dark;
+
+    /* ── Нейтрали: чистый графит, сняты с unslop/refs/unslop-dashboard-after.webp, та же лестница, что у --glass-* ── */
+    --bg: #111111;
+    --surface: #181818;
+    --surface-2: #1f1f1f;
+    --surface-3: #2a2a2a;
+    --scrim: rgba(17, 17, 17, 0.72);
+    --line: rgba(255, 255, 255, 0.08);
+    --line-strong: rgba(255, 255, 255, 0.14);
+
+    /* ── Текст: три роли и --text-4 только для декора и недоступного. --text-3 держит 4,5:1 на --surface-2 ── */
+    --text: #eeeeee;
+    --text-2: #a3a3a3;
+    --text-3: #888888;
+    --text-4: #5a5a5a;
+
+    /* ── Основная кнопка ── */
+    --primary: linear-gradient(180deg, #fcfcfc 0%, #e8e8e8 100%);
+    --on-primary: #111111;
+
+    /* ── Смысловые цвета: зелёный только выигрыш и «Забрать», красный только проигрыш и ошибка ── */
+    --win: #4cc38a;
+    --win-text: #4cc38a;
+    --win-soft: rgba(76, 195, 138, 0.12);
+    --win-line: rgba(76, 195, 138, 0.32);
+    --on-win: #06140d;
+
+    --loss: #e5484d;
+    --loss-text: #f0686c;
+    --loss-soft: rgba(229, 72, 77, 0.12);
+    --loss-line: rgba(229, 72, 77, 0.32);
+
+    --warn: #e0a23b;
+    --warn-text: #e8b45a;
+    --warn-soft: rgba(224, 162, 59, 0.12);
+    --warn-line: rgba(224, 162, 59, 0.3);
+
+    --info: #8fa9c9;
+
+    /* ── Валюта: золото звезды Telegram, снято с assets/currency/star.webp. deep её оранжевый контур ── */
+    --stars: #f6bc3c;
+    --stars-deep: #d4800f;
+    --stars-soft: rgba(246, 188, 60, 0.13);
+    --stars-ring: rgba(246, 188, 60, 0.42);
+    /* Невыбранный или тихий знак валюты спокойнее, но своего цвета: прозрачность на тёмном делала бы из жёлтой звезды бурую. Недоступный знак без цвета */
+    --mark-quiet: saturate(0.75) brightness(0.95);
+    --mark-off: grayscale(1);
+
+    /* ── Акцент один: валюта, на которую игрок ставит ── */
+    --accent: var(--stars);
+    --accent-soft: var(--stars-soft);
+    --accent-line: var(--stars-ring);
+    --on-accent: #1c1404;
+    --focus-ring: var(--accent);
+
+    /* ── Отступы: шаг 4px ── */
+    --space-1: 4px;
+    --space-2: 8px;
+    --space-3: 12px;
+    --space-4: 16px;
+    --space-5: 20px;
+    --space-6: 24px;
+    --space-8: 32px;
+    --space-10: 40px;
+    --space-12: 48px;
+    --page-x: 16px;
+
+    /* Ритм меню, главная и «Все игры»: от шапки до первого блока, между разделами, от заголовка раздела до содержимого, между карточками, внутри карточки */
+    --menu-top: var(--space-3);
+    --menu-section-gap: var(--space-8);
+    --menu-head-gap: var(--space-3);
+    --menu-card-gap: var(--space-2);
+    --menu-card-pad: var(--space-4);
+
+    /*
+     * Радиусы считаются: внутренний равен внешнему минус отступ между ними.
+     * Панель 24 при отступе 12 держит контролы 12, контрол 12 при отступе 4 держит мелочь 8.
+     */
+    --radius-panel: 24px;
+    --radius-card: 16px;
+    --radius-control: 12px;
+    --radius-small: 8px;
+    --radius-pill: 999px;
+
+    /* ── Тень только у того, что плавает над страницей: нейтральная, не цветная ── */
+    --shadow-float: 0 8px 24px rgba(0, 0, 0, 0.5);
+    --shadow-pop: 0 8px 24px rgba(0, 0, 0, 0.5), 0 0 0 1px var(--line);
+
+    /* ── Типографика: веса 400 и 500, 600 только на основной кнопке ── */
+    --font: 'Rubik', -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    --fw-regular: 400;
+    --fw-medium: 500;
+    --fw-strong: 600;
+    --fs-xs: 11px;
+    --fs-sm: 12px;
+    --fs-md: 13px;
+    --fs-base: 15px;
+    --fs-lg: 17px;
+    --fs-xl: 20px;
+    --fs-2xl: 24px;
+    --fs-3xl: 32px;
+
+    /* ── Элементы управления ── */
+    --control-h: 48px;
+    --control-h-sm: 36px;
+    --button-h: 52px;
+    /* Показатели партии и итог одной высоты: когда партия заканчивается, поле не двигается */
+    --metrics-h: 56px;
+    /* Панель под полем: граница и отступ по бокам в сумме 12, поэтому радиус 24 держит контролы 12 */
+    --console-rim: 1px;
+    --console-pad: 11px;
+    --console-pad-y: 11px;
+    --console-gap: 8px;
+    --panel-gap: 6px;
+    /* Левый край текста панели от края ряда: заголовок, цифра суммы, подсказка и первый показатель на одной вертикали. С границей и отступом корпуса это 24, радиус корпуса */
+    --panel-inset: var(--space-3);
+
+    /*
+     * Материал панели под полем, один на все игры: тёмное стекло финтех-приложения. Значения сняты с эталона
+     * unslop/refs/unslop-dashboard-after.webp: корпус как боковая панель, поле как Search, клавиша как активный Overview. Чистые серые, волосок
+     * вместо кромки, мягкий свет сверху. Цвет дают только --accent и смысл. Список в devtools/PANEL.md
+     */
+    --glass-outline: #0a0a0a;
+    --glass-hairline: #2a2a2a;
+    --glass-rim: rgba(255, 255, 255, 0.2);
+    --glass-rim-soft: rgba(255, 255, 255, 0.1);
+    --glass-rim-low: rgba(255, 255, 255, 0.06);
+    --glass-glint: rgba(255, 255, 255, 0.28);
+    --glass-ink: #eeeeee;
+    --glass-ink-2: #a3a3a3;
+    --glass-ink-3: #808080;
+    --glass-body: radial-gradient(120% 70% at 50% 0%, rgba(255, 255, 255, 0.055), rgba(255, 255, 255, 0) 72%), linear-gradient(180deg, #181818 0%, #131313 100%);
+    --glass-edge: linear-gradient(180deg, #333333 0%, #2a2a2a 100%);
+    --glass-key: linear-gradient(180deg, #2a2a2a 0%, #252525 50%, #1f1f1f 100%);
+    --glass-key-down: linear-gradient(180deg, #212121 0%, #1c1c1c 100%);
+    --glass-well: linear-gradient(180deg, #1f1f1f 0%, #1a1a1a 30%, #1a1a1a 100%);
+    --glass-sheen: linear-gradient(180deg, rgba(255, 255, 255, 0.035) 0%, rgba(255, 255, 255, 0) 45%);
+    --glass-shadow-key:
+        inset 0 1px 0 #4f4f4f,
+        inset 0 0 0 1px #303030,
+        0 0 0 1px #0a0a0a;
+    --glass-shadow-well: inset 0 0 0 1px #262626;
+    /* Карточка меню из того же стекла: background: var(--menu-card), border: 1px solid transparent, box-shadow: var(--menu-card-shadow). Волосок и тёмная наружная линия как у карточек эталона, тень тихая и глубокая */
+    --menu-card: var(--glass-body) padding-box, var(--glass-edge) border-box;
+    --menu-card-shadow: 0 0 0 1px var(--glass-outline), 0 16px 32px -16px rgba(0, 0, 0, 0.6);
+
+    /* ── Раскладка. Вырезы экрана: env() и переменные Telegram (полноэкранный режим) ── */
+    --safe-top: calc(max(env(safe-area-inset-top, 0px), var(--tg-safe-area-inset-top, 0px)) + var(--tg-content-safe-area-inset-top, 0px));
+    --safe-bottom: max(env(safe-area-inset-bottom, 0px), var(--tg-safe-area-inset-bottom, 0px));
+    --header-h: 52px;
+    --content-max: 560px;
+
+    /* ── Движение: одна кривая, три длительности, одно нажатие ── */
+    --ease: cubic-bezier(0.22, 1, 0.36, 1);
+    --dur-fast: 120ms;
+    --dur: 200ms;
+    --dur-slow: 320ms;
+    --press: 0.97;
+
+    /* Нажатие в панели: мягкое и точное. Клавиша целиком чуть сжимается и возвращается, одна кривая --ease, без хода и пружины. Правило в devtools/PANEL.md */
+    --key-press: 0.98;
+    --key-down: var(--dur-fast);
+    --key-up: var(--dur);
+}
+
+/* Слабое устройство: карточки меню без широкой тени, волосок и наружная линия остаются */
+html.perf-low {
+    --menu-card-shadow: 0 0 0 1px var(--glass-outline);
+}
+
+/* =============================================
+   База
+   ============================================= */
+
+*, *::before, *::after {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+}
+
+html, body {
+    height: 100%;
+    overflow: hidden;
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--font);
+    font-size: var(--fs-base);
+    font-weight: var(--fw-regular);
+    font-variant-numeric: tabular-nums;
+    font-synthesis: none;
+    line-height: 1.4;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-tap-highlight-color: transparent;
+    -webkit-touch-callout: none;
+}
+
+button, input {
+    font: inherit;
+    font-variant-numeric: inherit;
+    color: inherit;
+}
+
+button {
+    background: none;
+    border: 0;
+    cursor: pointer;
+    -webkit-appearance: none;
+    appearance: none;
+}
+
+input {
+    user-select: text;
+    -webkit-user-select: text;
+}
+
+input[type="number"] {
+    -moz-appearance: textfield;
+    appearance: textfield;
+}
+
+input[type="number"]::-webkit-inner-spin-button,
+input[type="number"]::-webkit-outer-spin-button {
+    -webkit-appearance: none;
+    margin: 0;
+}
+
+:focus-visible {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: 2px;
+}
+
+:focus:not(:focus-visible) {
+    outline: none;
+}
+
+#app {
+    position: relative;
+    z-index: 1;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    /* clip не даёт прокрутить оболочку программно, например фокусом на поле ввода */
+    overflow: clip;
+}
+
+.hidden {
+    display: none !important;
+}
+
+img.is-broken {
+    visibility: hidden;
+}
+
+.svg-sprite {
+    position: absolute;
+    width: 0;
+    height: 0;
+    overflow: hidden;
+}
+
+/* =============================================
+   Шапка: заголовок слева, кошелёк справа
+   ============================================= */
+
+.game-header {
+    position: relative;
+    z-index: 100;
+    flex-shrink: 0;
+    padding: var(--safe-top) var(--page-x) 0;
+    background: var(--bg);
+    border-bottom: 1px solid var(--line);
+}
+
+/* На главной и в списке игр шапка сливается со страницей. Волосок и мягкий край появляются, только когда под неё ушло содержимое: is-scrolled ставит app.js */
+.game-header:not(.has-back) {
+    border-bottom-color: transparent;
+}
+
+.game-header:not(.has-back)::after {
+    content: '';
+    position: absolute;
+    top: 100%;
+    left: 0;
+    right: 0;
+    height: var(--space-4);
+    border-top: 1px solid var(--line);
+    background: linear-gradient(180deg, var(--bg), rgba(17, 17, 17, 0));
+    opacity: 0;
+    transition: opacity var(--dur) var(--ease);
+    pointer-events: none;
+}
+
+.game-header.is-scrolled:not(.has-back)::after {
+    opacity: 1;
+}
+
+.game-header-content {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    height: var(--header-h);
+    /* На широком экране края шапки совпадают с краями карточек */
+    max-width: calc(var(--content-max) - 2 * var(--page-x));
+    margin: 0 auto;
+}
+
+.game-header-back {
+    position: relative;
+    width: 40px;
+    height: 40px;
+    margin: 0 -4px 0 -8px;
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: var(--radius-control);
+    color: var(--text);
+    touch-action: manipulation;
+    transition: transform var(--key-up) var(--ease);
+}
+
+/* Цель нажатия 48 при видимой подложке 40 */
+.game-header-back::after {
+    content: '';
+    position: absolute;
+    inset: -4px;
+}
+
+.game-header-back:active {
+    background: var(--surface-2);
+    transform: scale(var(--key-press));
+    transition-duration: var(--key-down);
+}
+
+/*
+ * Знак и название: строка с переносом и фиксированная высота. Не хватает ширины на обоих, например большие суммы
+ * на узком экране, и знак уходит на вторую строку за обрез, а название остаётся целым. row-reverse нужен для этого порядка переноса
+ */
+.game-header-titles {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-flow: row-reverse wrap;
+    justify-content: flex-end;
+    align-items: center;
+    align-content: flex-start;
+    column-gap: var(--space-2);
+    height: var(--space-10);
+    overflow: hidden;
+}
+
+.game-header-text {
+    flex: 0 1 auto;
+    min-width: 0;
+    min-height: var(--space-10);
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+}
+
+/* Знак продукта одним цветом, как в шапке эталона. Только на главной, рядом с названием */
+.game-header-mark {
+    flex-shrink: 0;
+    width: var(--space-6);
+    height: var(--space-6);
+    fill: var(--text);
+}
+
+.game-header:not([data-screen="home"]) .game-header-mark {
+    display: none;
+}
+
+.game-header-title-main,
+.game-header-sub {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+/* Тот же перенос: приглушённая часть уходит за обрез раньше, чем обрежется главная: на узком экране «Advance», а не «Advance Ir…» */
+.game-header-title {
+    display: flex;
+    flex-wrap: wrap;
+    column-gap: 0.25em;
+    height: 20px;
+    overflow: hidden;
+    font-size: var(--fs-lg);
+    line-height: 20px;
+    font-weight: var(--fw-medium);
+}
+
+.game-header-title-main {
+    min-width: 0;
+    max-width: 100%;
+}
+
+.game-header-title-note {
+    white-space: nowrap;
+    color: var(--text-3);
+}
+
+.game-header-title-note:empty {
+    display: none;
+}
+
+/* Список игр и конкурс: заголовок экрана, ступенью крупнее названия продукта */
+.game-header[data-screen="games"] .game-header-title,
+.game-header[data-screen="contest"] .game-header-title {
+    height: var(--space-6);
+    font-size: var(--fs-xl);
+    line-height: var(--space-6);
+}
+
+/* Ширина 0 и минимум 100%: длинный username не раздвигает блок и не вытесняет знак, а обрезается по ширине названия */
+.game-header-sub {
+    width: 0;
+    min-width: 100%;
+    font-size: var(--fs-sm);
+    line-height: 16px;
+    color: var(--text-3);
+}
+
+/*
+ * Кошелёк: балансы в одной капсуле из стекла панели, цвет дают только знаки. При нескольких валютах выбранная лежит на той же
+ * плашке, что и в переключателе валюты. У звёзд валюта одна (.is-only): сумма лежит прямо в капсуле, плашка звала бы нажать там, где выбирать нечего
+ */
+.game-header-balance {
+    display: flex;
+    flex-shrink: 0;
+    padding: 3px;
+    border-radius: var(--radius-pill);
+    background: var(--glass-sheen), var(--glass-well);
+    box-shadow: inset 0 0 0 0.5px var(--glass-rim), 0 0 0 1px var(--glass-outline);
+    pointer-events: none;
+}
+
+.game-header-balance.is-ready {
+    pointer-events: auto;
+}
+
+/* Вход не прошёл: сумм не будет, и полоски их не обещают */
+.game-header-balance.is-off {
+    visibility: hidden;
+}
+
+.balance-seg {
+    position: relative;
+    isolation: isolate;
+    display: flex;
+    align-items: center;
+    gap: var(--space-1);
+    height: 32px;
+    padding: 0 var(--space-2);
+    border-radius: var(--radius-pill);
+    font-size: var(--fs-md);
+    touch-action: manipulation;
+    transition: opacity var(--dur) var(--ease), transform var(--key-up) var(--ease);
+}
+
+/* Плашка отдельным слоем: выбор меняет только прозрачность */
+.balance-seg::before {
+    content: '';
+    position: absolute;
+    z-index: -1;
+    inset: 0;
+    border-radius: inherit;
+    background: var(--glass-key);
+    box-shadow: inset 0 0.5px 0 var(--glass-glint), inset 0 0 0 0.5px var(--glass-rim-soft), 0 1px 2px rgba(0, 0, 0, 0.4);
+    opacity: 0;
+    transition: opacity var(--key-up) var(--ease);
+}
+
+.balance-seg.active::before {
+    opacity: 1;
+}
+
+.balance-seg.is-only {
+    pointer-events: none;
+}
+
+.balance-seg.is-only::before {
+    display: none;
+}
+
+/* Касание шире видимой капсулы: шапка плотная, а 32 px мало для пальца */
+.balance-seg::after {
+    content: '';
+    position: absolute;
+    inset: -8px 0;
+}
+
+.balance-seg .cur {
+    font-size: 14px;
+    filter: var(--mark-quiet);
+}
+
+.game-header-balance-amount {
+    opacity: 0.66;
+    transition: opacity var(--key-up) var(--ease);
+}
+
+.game-header-balance-amount {
+    white-space: nowrap;
+    font-weight: var(--fw-medium);
+    color: var(--glass-ink);
+}
+
+/* До ответа сервера капсула и знаки уже на месте, вместо сумм тихие полоски той же ширины: ложного нуля игрок не видит */
+.game-header-balance-amount:empty::before {
+    content: '';
+    display: block;
+    width: 5ch;
+    height: var(--space-2);
+    border-radius: var(--space-1);
+    background: rgba(255, 255, 255, 0.1);
+}
+
+.balance-seg.active .game-header-balance-amount:empty::before {
+    width: 8ch;
+}
+
+.game-header:not(.header-ghost) .game-header-balance.is-ready .game-header-balance-amount {
+    animation: wallet-amount-in var(--dur) var(--ease);
+}
+
+@keyframes wallet-amount-in {
+    from { opacity: 0; }
+}
+
+.balance-seg.active .cur {
+    filter: none;
+}
+
+.balance-seg.active .game-header-balance-amount {
+    opacity: 1;
+}
+
+.balance-seg.locked {
+    opacity: 0.4;
+}
+
+.balance-seg.locked .cur {
+    filter: var(--mark-off);
+}
+
+.balance-seg:active {
+    transform: scale(var(--key-press));
+    transition-duration: var(--key-down);
+}
+
+/* Под пальцем на невыбранной стороне проступает тень будущей плашки */
+.balance-seg:not(.active):not(.locked):active::before {
+    opacity: 0.4;
+    transition-duration: var(--key-down);
+}
+
+.balance-seg:focus-visible {
+    outline-offset: -2px;
+}
+
+/* Обычные телефоны: капсула плотнее, чтобы на 360 помещались знак и название */
+@media (max-width: 379px) {
+    .balance-seg {
+        padding: 0 6px;
+    }
+}
+
+html.perf-low .game-header::after,
+html.perf-low .balance-seg,
+html.perf-low .balance-seg::before,
+html.perf-low .balance-seg .cur,
+html.perf-low .game-header-balance-amount {
+    transition: none;
+}
+
+html.perf-low .game-header:not(.header-ghost) .game-header-balance.is-ready .game-header-balance-amount {
+    animation: none;
+}
+
+.balance-segs {
+    display: flex;
+}
+
+/*
+ * Пополнить: маленькая белая клавиша в той же капсуле после сумм, заливка основной кнопки. Круг 24 в гнезде 28 на высоту
+ * сегментов: на 320 рядом с суммами остаётся место «Рыбалке». Цель нажатия выше и до края капсулы.
+ * До ответа сервера приглушена, как суммы, и не нажимается
+ */
+.balance-add {
+    position: relative;
+    flex: none;
+    width: 28px;
+    height: 32px;
+    display: grid;
+    place-items: center;
+    border-radius: var(--radius-pill);
+    color: var(--on-primary);
+    touch-action: manipulation;
+    transition: transform var(--key-up) var(--ease), opacity var(--dur) var(--ease);
+}
+
+.game-header-balance:not(.is-ready) .balance-add {
+    opacity: 0.3;
+}
+
+.balance-add::before {
+    content: '';
+    position: absolute;
+    inset: 4px 2px;
+    border-radius: 50%;
+    background: var(--primary);
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.4);
+    transition: opacity var(--dur-fast) var(--ease);
+}
+
+.balance-add::after {
+    content: '';
+    position: absolute;
+    inset: -8px -4px -8px -2px;
+}
+
+.balance-add svg {
+    position: relative;
+    width: 14px;
+    height: 14px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2.25;
+    stroke-linecap: round;
+}
+
+.balance-add:active {
+    transform: scale(var(--key-press));
+    transition-duration: var(--key-down);
+}
+
+.balance-add:active::before {
+    opacity: 0.86;
+}
+
+.balance-add:focus-visible {
+    outline-offset: -1px;
+}
+
+/* Идёт партия: плюс погас, как закреплённая валюта рядом, место то же. Нажатие только объясняет, когда можно */
+.balance-add.is-locked {
+    color: var(--glass-ink-3);
+    cursor: not-allowed;
+}
+
+.balance-add.is-locked::before {
+    background: none;
+    box-shadow: inset 0 0 0 1px var(--glass-rim-soft);
+}
+
+/* Звёзды зачислены: сумма и край сегмента на миг вспыхивают цветом валюты и гаснут, знак подпрыгивает. Время то же, что DEPOSIT.BUMP_MS */
+.balance-seg.stars {
+    --topped: var(--stars);
+}
+
+.balance-seg.is-topped {
+    animation: wallet-topped 1400ms var(--ease);
+}
+
+.balance-seg.is-topped .game-header-balance-amount {
+    color: inherit;
+    opacity: 1;
+}
+
+.balance-seg.is-topped .cur {
+    filter: none;
+    animation: wallet-topped-mark 520ms var(--ease);
+}
+
+@keyframes wallet-topped {
+    0%, 30% {
+        color: var(--topped);
+        box-shadow: inset 0 0 0 1px var(--topped), 0 0 14px -4px var(--topped);
+    }
+    100% {
+        color: var(--glass-ink);
+        box-shadow: inset 0 0 0 1px transparent, 0 0 14px -4px transparent;
+    }
+}
+
+@keyframes wallet-topped-mark {
+    40% { transform: scale(1.24); }
+}
+
+/* Самые узкие телефоны: шапка плотнее, чтобы рядом с кошельком и плюсом название игры стояло целиком */
+@media (max-width: 340px) {
+    .game-header-content {
+        gap: 6px;
+    }
+}
+
+/* =============================================
+   Экран и нижнее меню
+   ============================================= */
+
+#view-container {
+    flex: 1;
+    min-height: 0;
+    position: relative;
+    overflow-x: hidden;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior: contain;
+}
+
+/* Верхняя кромка содержимого: ушла за шапку, значит, экран прокручен */
+.scroll-edge {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 1px;
+    height: 0;
+    visibility: hidden;
+    pointer-events: none;
+}
+
+/*
+ * Нижняя навигация: капсула плавает над прокруткой. Основа непрозрачная, поэтому
+ * работает везде. Где есть размытие, капсула становится стеклом. Кромку и
+ * преломление по той же физике, что в glass.html, считает assets/glass.js.
+ */
+.tab-bar {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 100;
+    display: flex;
+    justify-content: center;
+    padding: var(--space-8) var(--page-x) calc(var(--safe-bottom) + var(--space-3));
+    pointer-events: none;
+}
+
+/* Содержимое растворяется в странице к нижнему краю, а само стекло остаётся прозрачным */
+.tab-bar::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: var(--bg);
+    -webkit-mask-image: linear-gradient(to top, rgba(0, 0, 0, 0.88), rgba(0, 0, 0, 0.56) 44%, rgba(0, 0, 0, 0));
+    mask-image: linear-gradient(to top, rgba(0, 0, 0, 0.88), rgba(0, 0, 0, 0.56) 44%, rgba(0, 0, 0, 0));
+}
+
+/* В игре капсула уезжает за нижний край. Только сдвиг: прозрачность на предке отключила бы стекло */
+.tab-bar.is-away {
+    transform: translate3d(0, 100%, 0);
+    visibility: hidden;
+}
+
+.tab-bar.is-away .tab-capsule {
+    pointer-events: none;
+}
+
+html.nav-ready:not(.perf-low) .tab-bar {
+    transition: transform var(--dur-slow) var(--ease);
+}
+
+html.nav-ready:not(.perf-low) .tab-bar.is-away {
+    transition: transform var(--dur-slow) var(--ease), visibility 0s linear var(--dur-slow);
+}
+
+/* Три вкладки: на узком экране капсула занимает всю ширину между полями страницы, дальше не шире 104 на вкладку */
+.tab-capsule {
+    --tab-w: min(104px, (100vw - 2 * var(--page-x) - 2 * var(--space-1)) / 3);
+    --tab-h: 48px;
+    position: relative;
+    display: flex;
+    padding: var(--space-1);
+    border-radius: var(--radius-pill);
+    background: var(--surface-2);
+    box-shadow: inset 0 0 0 1px var(--line-strong), var(--shadow-float);
+    pointer-events: auto;
+    transition: transform var(--dur-fast) var(--ease);
+    /* Без прозрачности: она отключила бы стекло на время появления. Backwards, а не both: сдвиг в конце перекрыл бы .is-pressed */
+    animation: tab-in var(--dur-slow) var(--ease) backwards;
+}
+
+@keyframes tab-in {
+    from { transform: translateY(var(--space-3)); }
+    to { transform: none; }
+}
+
+.tab-capsule.is-settled {
+    animation: none;
+}
+
+.tab-capsule.is-pressed {
+    transform: scale(1.02);
+}
+
+/* Свет под пальцем: только в стекле, координаты ставит glass.js */
+.tab-capsule.has-glass::before {
+    content: '';
+    position: absolute;
+    z-index: 1;
+    inset: 0;
+    border-radius: inherit;
+    background: radial-gradient(64px circle at var(--press-x, 50%) var(--press-y, 50%), rgba(255, 255, 255, 0.14), rgba(255, 255, 255, 0));
+    opacity: 0;
+    transition: opacity var(--dur) var(--ease);
+    pointer-events: none;
+}
+
+.tab-capsule.has-glass.is-pressed::before {
+    opacity: 1;
+}
+
+.tab-selection {
+    position: absolute;
+    top: var(--space-1);
+    left: var(--space-1);
+    width: var(--tab-w);
+    height: var(--tab-h);
+    border-radius: var(--radius-pill);
+    transform: translateX(calc(var(--tab-index, 0) * 100%));
+    transition: transform var(--dur-slow) var(--ease);
+}
+
+/* Плашка как выбранная клавиша панели, только прозрачная: стекло под ней остаётся видно */
+.tab-selection::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0.15) 0%, rgba(255, 255, 255, 0.08) 100%);
+    box-shadow: inset 0 1px 0 var(--glass-rim), inset 0 0 0 1px var(--glass-rim-low), 0 1px 2px rgba(0, 0, 0, 0.32);
+}
+
+/* На ходу плашка чуть вытягивается и приходит на место той же кривой. Два имени нужны, чтобы анимация запускалась каждый раз */
+.tab-selection[data-glide='a']::before {
+    animation: tab-glide-a var(--dur-slow) var(--ease);
+}
+
+.tab-selection[data-glide='b']::before {
+    animation: tab-glide-b var(--dur-slow) var(--ease);
+}
+
+@keyframes tab-glide-a {
+    24% { transform: scale(1.1, 0.95); }
+}
+
+@keyframes tab-glide-b {
+    24% { transform: scale(1.1, 0.95); }
+}
+
+.tab-item {
+    position: relative;
+    z-index: 1;
+    width: var(--tab-w);
+    height: var(--tab-h);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-2);
+    border-radius: var(--radius-pill);
+    color: var(--glass-ink);
+    touch-action: manipulation;
+}
+
+.tab-item:focus-visible {
+    outline-offset: -2px;
+}
+
+/* Выбор меняет только прозрачность, как в кошельке. Под пальцем значок и подпись чуть сжимаются */
+.tab-item > * {
+    opacity: 0.66;
+    transition: opacity var(--key-up) var(--ease), transform var(--key-up) var(--ease);
+}
+
+.tab-item.active > * {
+    opacity: 1;
+}
+
+.tab-item:active > * {
+    transform: scale(var(--press));
+    transition-duration: var(--key-down);
+}
+
+.tab-icon {
+    position: relative;
+    display: block;
+    width: 20px;
+    height: 20px;
+    flex-shrink: 0;
+}
+
+/* Значок в покое контуром, у выбранной вкладки сплошной, как Overview в эталоне. Два отдельных svg: прозрачность целого svg идёт на компоновщике, а части svg перерисовывала бы капсулу на каждом кадре перехода */
+.tab-icon-line,
+.tab-icon-solid {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.75;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    transition: opacity var(--dur) var(--ease);
+}
+
+.tab-icon-solid {
+    fill: currentColor;
+    opacity: 0;
+}
+
+.tab-item.active .tab-icon-solid {
+    opacity: 1;
+}
+
+.tab-item.active .tab-icon-line {
+    opacity: 0;
+}
+
+/*
+ * На обёртке: у .tab-icon transform занят нажатием, две анимации одного свойства уходят на главный поток. Туда же уходит
+ * любой transform на самом svg, если плотность экрана не 1, то есть на каждом телефоне.
+ */
+.tab-icon-pop {
+    position: absolute;
+    inset: 0;
+}
+
+.tab-item.active .tab-icon-pop {
+    animation: tab-icon-in var(--dur-slow) var(--ease);
+}
+
+@keyframes tab-icon-in {
+    from { transform: scale(0.86); }
+}
+
+.tab-label {
+    font-size: var(--fs-md);
+    font-weight: var(--fw-medium);
+}
+
+/* Узкий экран: «Конкурс» со значком держит поля внутри плашки выбора */
+@media (max-width: 340px) {
+    .tab-item {
+        gap: 6px;
+    }
+}
+
+html.perf-low .tab-selection,
+html.perf-low .tab-item,
+html.perf-low .tab-item > *,
+html.perf-low .tab-icon-line,
+html.perf-low .tab-icon-solid {
+    transition: none;
+}
+
+html.perf-low .tab-capsule,
+html.perf-low .tab-selection::before,
+html.perf-low .tab-item.active .tab-icon-pop {
+    animation: none;
+}
+
+/* Стекло без скрипта: размытие, тёмная подложка и светлая кромка */
+@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+    .tab-capsule {
+        background: rgba(18, 17, 15, 0.34);
+        -webkit-backdrop-filter: blur(8px) saturate(1.5);
+        backdrop-filter: blur(8px) saturate(1.5);
+        box-shadow: 0 8px 24px rgba(0, 0, 0, 0.36), 0 0 4px rgba(0, 0, 0, 0.24);
+    }
+
+    .tab-capsule::after {
+        content: '';
+        position: absolute;
+        inset: 0;
+        border-radius: inherit;
+        box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2), inset 0 -1px 0 rgba(255, 255, 255, 0.05), inset 0 0 0 1px rgba(255, 255, 255, 0.06);
+        pointer-events: none;
+    }
+
+    /* Кромка, посчитанная glass.js, заменяет простую обводку */
+    .tab-capsule.has-glass::after {
+        z-index: 1;
+        box-shadow: none;
+        background-position: center;
+        background-size: 100% 100%;
+        background-repeat: no-repeat;
+    }
+
+    /*
+     * Chromium: фильтр на отдельном пустом слое, подложка над ним, тень у капсулы: так проход фильтра равен капсуле, см. glass.js.
+     * У самой капсулы фильтра нет: вложенному слою он закрыл бы всё, что под ней.
+     */
+    .tab-capsule.has-filter-layer {
+        background: none;
+        -webkit-backdrop-filter: none;
+        backdrop-filter: none;
+    }
+
+    .tab-glass-layer,
+    .tab-glass-tint {
+        position: absolute;
+        inset: 0;
+        border-radius: inherit;
+        pointer-events: none;
+    }
+
+    .tab-glass-layer {
+        -webkit-backdrop-filter: blur(8px) saturate(1.5);
+        backdrop-filter: blur(8px) saturate(1.5);
+    }
+
+    .tab-glass-tint {
+        background: rgba(18, 17, 15, 0.34);
+    }
+
+    /* Преломление: слой шире капсулы, потому что кромке нужно и то, что лежит снаружи. Форму капсулы ему возвращает clip-path */
+    .tab-capsule.has-refraction .tab-glass-layer {
+        inset: calc(-1 * var(--glass-reach));
+        border-radius: 0;
+        clip-path: inset(var(--glass-reach) round calc(var(--radius-pill)));
+    }
+}
+
+html.perf-low .tab-capsule {
+    background: var(--surface-2);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    box-shadow: inset 0 0 0 1px var(--line-strong), var(--shadow-float);
+}
+
+html.perf-low .tab-capsule::after {
+    display: none;
+}
+
+@media (prefers-reduced-transparency: reduce) {
+    .tab-capsule {
+        background: var(--surface-2);
+        -webkit-backdrop-filter: none;
+        backdrop-filter: none;
+        box-shadow: inset 0 0 0 1px var(--line-strong), var(--shadow-float);
+    }
+
+    .tab-capsule::after {
+        display: none;
+    }
+}
+
+/* =============================================
+   Уведомления: поверх шапки. Там они не закрывают ни поле, ни кнопку,
+   а касания проходят сквозь них.
+   ============================================= */
+
+.notifications {
+    position: fixed;
+    top: calc(var(--safe-top) + var(--space-1));
+    left: var(--space-2);
+    right: var(--space-2);
+    max-width: var(--content-max);
+    margin: 0 auto;
+    z-index: 1000;
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
+    pointer-events: none;
+}
+
+.notification {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--space-2);
+    min-height: 44px;
+    padding: var(--space-3);
+    background: var(--surface-2);
+    border-radius: var(--radius-control);
+    box-shadow: var(--shadow-pop);
+    animation: toast-in var(--dur) var(--ease) both;
+}
+
+.notification.fade-out {
+    animation: toast-out var(--dur) var(--ease) forwards;
+}
+
+.notification-dot {
+    width: 8px;
+    height: 8px;
+    margin-top: 6px;
+    flex-shrink: 0;
+    border-radius: 50%;
+    background: var(--info);
+}
+
+.notification.success .notification-dot {
+    background: var(--win);
+}
+
+.notification.error .notification-dot {
+    background: var(--loss);
+}
+
+.notification-text {
+    min-width: 0;
+    font-size: var(--fs-md);
+    line-height: 20px;
+    color: var(--text);
+    overflow-wrap: anywhere;
+}
+
+@keyframes toast-in {
+    from { opacity: 0; transform: translateY(-8px); }
+    to { opacity: 1; transform: none; }
+}
+
+@keyframes toast-out {
+    to { opacity: 0; transform: translateY(-8px); }
+}
+
+/* =============================================
+   Каркас экрана игры
+   Поле забирает всё свободное место в .game-body. Всё остальное стоит в .game-console: одна
+   карточка тёмного стекла над безопасной зоной. Основная кнопка
+   в .game-dock не двигается между настройкой и партией.
+
+   <div class="game-screen">
+       <div class="game-body">
+           <section class="game-field">поле</section>
+       </div>
+       <div class="game-console">
+           <div class="stats-bar">показатели</div>
+           <div class="panel">настройки</div>
+           <div class="game-dock"><button class="btn-main">...</button></div>
+       </div>
+   </div>
+   ============================================= */
+
+.game-root {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    min-height: 0;
+}
+
+.game-screen {
+    flex: 1;
+    min-height: 0;
+    width: 100%;
+    max-width: var(--content-max);
+    margin: 0 auto;
+    display: flex;
+    flex-direction: column;
+}
+
+/* Край прокрутки лежит под панелью: когда панель растёт, поле в переходе ещё выше своей новой высоты, и его закрывает фон панели, а не режет край */
+.game-body {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    margin-bottom: -120px;
+    padding: var(--space-2) var(--page-x) calc(var(--space-2) + 120px);
+    overflow-x: hidden;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior: contain;
+    scrollbar-width: none;
+}
+
+.game-body::-webkit-scrollbar {
+    display: none;
+}
+
+.game-body > * {
+    flex-shrink: 0;
+}
+
+/* Поле игры: панель без цвета, отступ 12, ячейки внутри со скруглением 12 */
+.game-field {
+    position: relative;
+    padding: var(--space-3);
+    background: var(--surface);
+    border: 1px solid var(--glass-hairline);
+    border-radius: var(--radius-panel);
+}
+
+/* Поле, которое забирает всё свободное место экрана */
+.game-body > .game-field-fill {
+    flex: 1 1 0;
+    min-height: 200px;
+}
+
+/*
+ * Панель под полем: одна карточка тёмного стекла на всё, что под полем, вместе с кнопкой.
+ * Высота по содержимому, остаток экрана отдан полю. Поверх всего в поле: на низком экране и в переходе поле заходит под неё.
+ */
+.game-console {
+    position: relative;
+    z-index: 5;
+    flex: 0 0 auto;
+    display: flex;
+    flex-direction: column;
+    gap: var(--console-gap);
+    margin: 0 var(--page-x) calc(6px + var(--safe-bottom));
+    padding: var(--console-pad-y) var(--console-pad);
+    border: var(--console-rim) solid transparent;
+    border-radius: var(--radius-panel);
+}
+
+/* Фон отдельным слоём под содержимым: когда панель меняет высоту, переход рисует один его transform, а кнопка и цифры стоят на месте */
+.game-console::before {
+    content: '';
+    position: absolute;
+    z-index: -1;
+    inset: calc(-1 * var(--console-rim));
+    border: var(--console-rim) solid transparent;
+    border-radius: inherit;
+    background: var(--glass-body) padding-box, var(--glass-edge) border-box;
+    transform-origin: 50% 100%;
+    pointer-events: none;
+}
+
+/* Стекло ловит свет верхним краем: волосок ярче по середине и гаснет к углам */
+.game-console::after {
+    content: '';
+    position: absolute;
+    top: calc(-1 * var(--console-rim));
+    left: var(--radius-panel);
+    right: var(--radius-panel);
+    height: 1px;
+    background: linear-gradient(90deg, rgba(255, 255, 255, 0), var(--glass-glint) 50%, rgba(255, 255, 255, 0));
+    pointer-events: none;
+}
+
+/* Экран ниже панели, например открыта клавиатура: прокручивается она сама, до кнопки можно добраться */
+@media (max-height: 460px) {
+    .game-console {
+        flex-shrink: 1;
+        min-height: 0;
+        overflow-y: auto;
+        overscroll-behavior: contain;
+        scrollbar-width: none;
+        background: var(--glass-body) padding-box, var(--glass-edge) border-box;
+    }
+
+    .game-console::before,
+    .game-console::after {
+        display: none;
+    }
+}
+
+/* Низкие экраны: каждый пиксель нужен полю, контролы ниже, но не меньше пальца. На экране целиком: поле тоже читает высоту показателей */
+@media (max-height: 640px) {
+    .game-screen {
+        --control-h: 44px;
+        --control-h-sm: 32px;
+        --button-h: 48px;
+        --metrics-h: 48px;
+        --console-pad: 8px;
+        --console-pad-y: 6px;
+        --console-gap: 4px;
+        --panel-gap: 4px;
+    }
+
+    .game-console {
+        margin-bottom: calc(var(--space-1) + var(--safe-bottom));
+    }
+}
+
+.game-dock {
+    position: relative;
+    flex-shrink: 0;
+    display: flex;
+    gap: var(--space-2);
+}
+
+/* Кнопок в доке может быть две: ширина по содержимому, длинная сумма в «Забрать» не обрежется */
+.game-dock .btn-main {
+    flex: 1 1 auto;
+    width: auto;
+    min-width: 0;
+}
+
+/* Состояния: пусто, ошибка, повтор. Подходит и для поля, и для целого экрана */
+.state-block {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-1);
+    padding: var(--space-8) var(--page-x);
+    text-align: center;
+}
+
+.state-block-screen {
+    min-height: 100%;
+}
+
+.game-root > .state-block {
+    flex: 1;
+}
+
+.state-title {
+    font-size: var(--fs-base);
+    font-weight: var(--fw-medium);
+    color: var(--text);
+}
+
+.state-text {
+    max-width: 280px;
+    font-size: var(--fs-md);
+    color: var(--text-2);
+}
+
+.state-block .btn-secondary {
+    margin-top: var(--space-3);
+}
+
+/* Отказ на весь экран: карточка того же стекла, что на главной. Отступ 12 держит кнопку 12 внутри радиуса 24 */
+.state-card {
+    position: relative;
+    width: 100%;
+    max-width: 328px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--space-1);
+    padding: var(--space-6) var(--space-3) var(--space-3);
+    background: var(--menu-card);
+    border: 1px solid transparent;
+    border-radius: var(--radius-panel);
+    box-shadow: var(--menu-card-shadow);
+}
+
+.state-card::before {
+    content: '';
+    position: absolute;
+    top: -1px;
+    left: var(--radius-panel);
+    right: var(--radius-panel);
+    height: 1px;
+    background: linear-gradient(90deg, rgba(255, 255, 255, 0), var(--glass-glint) 50%, rgba(255, 255, 255, 0));
+    pointer-events: none;
+}
+
+.state-card .state-title {
+    font-size: var(--fs-lg);
+    line-height: var(--space-6);
+}
+
+.state-card .btn-secondary {
+    width: 100%;
+    margin-top: var(--space-4);
+}
+
+/* =============================================
+   Общие элементы игр
+   ============================================= */
+
+/* Настройки на карточке панели: столбец рядов без своего фона */
+.panel {
+    position: relative;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: var(--panel-gap);
+}
+
+/* Форма на выходе: в раскладке её уже нет, на экране она ещё гаснет над кнопкой. Движение рисует _flipField */
+.panel.hidden.is-leaving {
+    position: absolute;
+    left: var(--console-pad);
+    right: var(--console-pad);
+    bottom: calc(var(--console-pad-y) + var(--button-h) + var(--console-gap));
+    display: flex !important;
+    pointer-events: none;
+}
+
+/* Показатели и форма встают на место мягко, и при входе в игру, и при смене фазы. Кончилось, и opacity снова за самим элементом */
+.game-console > .stats-bar,
+.game-console > .panel {
+    animation: rise-in var(--dur) var(--ease) backwards;
+}
+
+/* На слабом устройстве всё в панели стоит на месте сразу */
+html.perf-low .game-console * {
+    animation: none;
+}
+
+/* Высота строки та же, что с переключателем валюты: при одной валюте его нет, а панели и поля игр считаны на неё */
+.form-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+    min-height: 32px;
+}
+
+.form-title {
+    min-width: 0;
+    padding-left: var(--panel-inset);
+    font-size: var(--fs-base);
+    line-height: 18px;
+    font-weight: var(--fw-medium);
+    color: var(--glass-ink);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+/* Вторая строка надписи: в Минах шанс при выбранном числе мин */
+.form-title-note {
+    display: block;
+    font-size: var(--fs-sm);
+    line-height: 14px;
+    font-weight: var(--fw-regular);
+    color: var(--glass-ink-2);
+}
+
+.field-group {
+    display: flex;
+    flex-direction: column;
+    gap: var(--panel-gap);
+}
+
+/*
+ * Сумма ставки: крупная спокойная цифра на тёмном стекле, справа две простые стеклянные клавиши.
+ * Весь ряд одна поверхность с волосяной границей. Цвета нет, он только у акцента при вводе и у ошибки.
+ * Логика поля в AmountField в app.js.
+ */
+.amount-row {
+    --amount-key: 44px;
+    position: relative;
+    isolation: isolate;
+    display: flex;
+    align-items: stretch;
+    height: var(--control-h);
+    padding-right: 3px;
+    border-radius: var(--radius-control);
+    background: var(--glass-sheen), var(--glass-well);
+    box-shadow: inset 0 0 0 1px var(--glass-rim-soft), inset 0 1px 0 var(--glass-rim-low);
+}
+
+/* Клавиша на всю высоту ряда, чтобы палец не промахнулся. Видимая часть меньше и лежит на стекле */
+.stepper {
+    position: relative;
+    z-index: 1;
+    order: 1;
+    width: var(--amount-key);
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--glass-ink);
+    font-size: var(--fs-base);
+    font-weight: var(--fw-medium);
+    touch-action: manipulation;
+    transition: transform var(--key-up) var(--ease);
+}
+
+.stepper::before {
+    content: '';
+    position: absolute;
+    z-index: -1;
+    inset: 5px 2px;
+    border-radius: calc(var(--radius-control) - 5px);
+    background: var(--glass-key);
+    box-shadow: inset 0 1px 0 var(--glass-rim), inset 0 0 0 1px var(--glass-rim-soft), 0 1px 2px rgba(0, 0, 0, 0.4);
+}
+
+.stepper span {
+    display: block;
+    line-height: 1;
+}
+
+/* Цифры внутри знака ½ нарисованы мелко и тонко: с этим размером и весом он по ширине и насыщенности вровень с 2× */
+.stepper:first-of-type span {
+    margin-top: -1px;
+    font-size: 21px;
+    font-weight: var(--fw-strong);
+}
+
+.stepper:active:not(:disabled) {
+    transform: scale(var(--key-press));
+    transition-duration: var(--key-down);
+}
+
+.stepper:active:not(:disabled)::before {
+    background: var(--glass-key-down);
+}
+
+.stepper:disabled {
+    cursor: default;
+}
+
+.stepper:disabled::before {
+    background: none;
+    box-shadow: inset 0 0 0 1px var(--glass-rim-low);
+}
+
+.stepper:disabled span {
+    color: var(--glass-ink-3);
+    opacity: 0.5;
+}
+
+/* Обводка фокуса вокруг видимой части, а не вокруг всей цели нажатия */
+.stepper:focus-visible {
+    outline: none;
+}
+
+.stepper:focus-visible::before {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: 1px;
+}
+
+.amount-field {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    padding-left: var(--panel-inset);
+    overflow: hidden;
+    overflow: clip;
+    cursor: text;
+    touch-action: manipulation;
+}
+
+/* Граница ряда загорается при вводе и при ошибке: отдельный слой, поэтому меняется только прозрачность */
+.amount-field::before {
+    --amount-lit: var(--accent);
+    --amount-lit-soft: var(--accent-soft);
+    content: '';
+    position: absolute;
+    z-index: -1;
+    inset: 0;
+    border-radius: var(--radius-control);
+    box-shadow: inset 0 0 0 1px var(--amount-lit), 0 0 0 3px var(--amount-lit-soft);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity var(--dur) var(--ease);
+}
+
+.amount-field:focus-within::before,
+.has-error .amount-field::before {
+    opacity: 1;
+}
+
+.has-error .amount-field::before {
+    --amount-lit: var(--loss);
+    --amount-lit-soft: var(--loss-soft);
+}
+
+/*
+ * Цифры и знак стоят вместе, вся строка масштабируется как одно целое от левого края.
+ * У цифр 28 px боковой зазор больше, чем у текста 15 px: пиксель влево ставит их вровень с заголовком по чернилам.
+ */
+.amount-line {
+    flex: none;
+    margin-left: -1px;
+    display: flex;
+    align-items: center;
+    gap: var(--space-1);
+    white-space: nowrap;
+    transform: scale(var(--fit, 1));
+    transform-origin: 0 50%;
+    transition: transform var(--dur-fast) var(--ease);
+}
+
+.has-error .amount-line {
+    transform: translateY(-8px) scale(calc(var(--fit, 1) * 0.72));
+}
+
+/* Ширину полю задаёт скрытая копия текста: так знак стоит вплотную к цифрам */
+.amount-sizer {
+    display: inline-grid;
+}
+
+.amount-mirror,
+.amount-input {
+    grid-area: 1 / 1;
+    font-size: 28px;
+    line-height: 34px;
+    font-weight: var(--fw-medium);
+}
+
+.amount-mirror {
+    padding-right: 1px;
+    white-space: pre;
+    visibility: hidden;
+}
+
+/* Ширина 0 и минимум 100%: своя ширина поля ввода не раздвигает строку, как бы ни был узок текст */
+.amount-input {
+    flex: none;
+    width: 0;
+    min-width: 100%;
+    height: 34px;
+    padding: 0;
+    background: transparent;
+    border: 0;
+    outline: none;
+    color: var(--glass-ink);
+    caret-color: var(--accent);
+    text-align: left;
+}
+
+.amount-input::placeholder {
+    color: var(--glass-ink-3);
+    opacity: 0.6;
+}
+
+.amount-input::selection {
+    background: var(--accent-soft);
+}
+
+.amount-cur {
+    flex-shrink: 0;
+    display: flex;
+    justify-content: center;
+    pointer-events: none;
+}
+
+.amount-cur .cur.input-glyph {
+    font-size: 21px;
+}
+
+/* Пустое поле: цифра погашена, а знак на месте и своего цвета */
+.amount-line:has(.amount-input:placeholder-shown) .amount-cur .cur {
+    filter: var(--mark-quiet);
+}
+
+/* Причина отказа лежит прямо под цифрой, поэтому ничего вокруг не двигается */
+.amount-hint {
+    position: absolute;
+    left: var(--panel-inset);
+    right: calc(2 * var(--amount-key) + 4px);
+    bottom: var(--space-1);
+    overflow: hidden;
+    font-size: var(--fs-sm);
+    line-height: 16px;
+    white-space: nowrap;
+    color: var(--loss-text);
+    opacity: 0;
+    transform: translateY(4px);
+    transition: opacity var(--dur-fast) var(--ease), transform var(--dur-fast) var(--ease);
+    pointer-events: none;
+}
+
+.has-error .amount-hint {
+    opacity: 1;
+    transform: none;
+}
+
+/* Наведение есть только с мышью */
+@media (hover: hover) and (pointer: fine) {
+    .stepper:hover:not(:disabled):not(:active)::before {
+        background: var(--glass-sheen), var(--glass-key);
+    }
+}
+
+html.perf-low .stepper,
+html.perf-low .amount-field::before,
+html.perf-low .amount-line,
+html.perf-low .amount-hint {
+    transition: none;
+}
+
+/*
+ * Быстрые суммы и другие наборы значений: одна тонкая полоса стекла с волосяной границей, разделённая
+ * на сегменты. Выбранный сегмент это нейтральная плашка с кромкой акцента валюты, цвета в полосе больше нет.
+ */
+.chips {
+    display: flex;
+    border-radius: var(--radius-control);
+    background: var(--glass-sheen), var(--glass-well);
+    box-shadow: inset 0 0 0 1px var(--glass-rim-soft), inset 0 1px 0 var(--glass-rim-low);
+}
+
+.chip {
+    position: relative;
+    isolation: isolate;
+    flex: 1 1 0;
+    min-width: 0;
+    height: var(--control-h-sm);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    border-radius: calc(var(--radius-control) - 3px);
+    color: var(--glass-ink-2);
+    font-size: var(--fs-md);
+    font-weight: var(--fw-medium);
+    line-height: 1;
+    white-space: nowrap;
+    touch-action: manipulation;
+    transition: transform var(--key-up) var(--ease);
+}
+
+/* Волосок между сегментами. Рядом с выбранным его нет: плашка сама отделяет сегмент */
+.chip + .chip {
+    background: linear-gradient(var(--glass-rim-soft), var(--glass-rim-soft)) 0 50% / 1px 14px no-repeat;
+}
+
+.chip.active,
+.chip.active + .chip {
+    background: none;
+}
+
+/* Плашка отдельным слоем: выбор меняет только прозрачность. Отступ 3 px держит радиус концентричным полосе */
+.chip::before {
+    content: '';
+    position: absolute;
+    inset: 3px;
+    z-index: -1;
+    border-radius: inherit;
+    background: var(--glass-key);
+    box-shadow: inset 0 0 0 1px var(--accent);
+    opacity: 0;
+    transition: opacity var(--dur-fast) var(--ease);
+}
+
+/* Цель нажатия 44 по высоте при любом ряде, крайние сегменты ещё и наружу, в отступ панели */
+.chip::after {
+    content: '';
+    position: absolute;
+    inset: calc((100% - 44px) / 2) 0;
+}
+
+.chip:first-child::after {
+    left: -4px;
+}
+
+.chip:last-child::after {
+    right: -4px;
+}
+
+.chip.active {
+    color: var(--glass-ink);
+}
+
+.chip.active::before {
+    opacity: 1;
+}
+
+.chip:active:not(:disabled) {
+    transform: scale(var(--key-press));
+    transition-duration: var(--key-down);
+}
+
+/* Под пальцем сегмент сразу получает плашку, кромка акцента придёт с выбором */
+.chip:active:not(:disabled):not(.active) {
+    color: var(--glass-ink);
+}
+
+.chip:active:not(:disabled):not(.active)::before {
+    box-shadow: var(--glass-shadow-key);
+    opacity: 1;
+    transition: none;
+}
+
+.chip:disabled,
+[inert] .chip {
+    color: var(--glass-ink-3);
+    cursor: default;
+}
+
+.chip:disabled {
+    opacity: 0.5;
+}
+
+[inert] .chip.active::before {
+    opacity: 0.35;
+}
+
+.chip:focus-visible {
+    z-index: 1;
+    outline-offset: -2px;
+}
+
+.chip.active:focus-visible {
+    outline-color: var(--glass-ink);
+}
+
+html.perf-low .chip,
+html.perf-low .chip::before {
+    transition: none;
+}
+
+/*
+ * Главная кнопка игры: ставка, старт, «Забрать». Чистая почти белая заливка с едва заметным шагом тона,
+ * без гнезда и бликов. Заливка лежит отдельным слоем над тёмной поверхностью: свет меняется
+ * только прозрачностью, а в Краше смена цифр не перекрашивает кнопку.
+ */
+.btn-main {
+    --btn-fill: var(--primary);
+    position: relative;
+    isolation: isolate;
+    width: 100%;
+    height: var(--button-h);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0 var(--space-4);
+    border-radius: var(--radius-control);
+    background: var(--glass-sheen);
+    color: var(--on-primary);
+    font-size: 16px;
+    font-weight: var(--fw-medium);
+    line-height: 20px;
+    white-space: nowrap;
+    overflow: hidden;
+    touch-action: manipulation;
+    transition: transform var(--key-up) var(--ease);
+}
+
+.btn-main::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background: var(--btn-fill);
+    transition: opacity var(--dur-fast) var(--ease);
+}
+
+.btn-main .btn-text {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    column-gap: var(--space-1);
+    min-width: 0;
+}
+
+/* Узкая кнопка рядом с соседней: подпись над суммой, вся ширина достаётся цифрам */
+.btn-main .btn-text.is-stacked {
+    flex-direction: column;
+    flex-wrap: nowrap;
+}
+
+.btn-main .btn-label {
+    font-size: var(--fs-sm);
+    line-height: 14px;
+    opacity: 0.8;
+}
+
+.btn-main .btn-value {
+    display: flex;
+    align-items: center;
+    gap: var(--space-1);
+}
+
+/* «Забрать»: деньги можно забрать сейчас. Тот же шаг тона внутри одного приглушённого зелёного */
+.btn-main.cashout-btn {
+    --btn-fill: linear-gradient(180deg, #4dbd89 0%, #41ab79 100%);
+    color: var(--on-win);
+}
+
+/* На зелёной кнопке цветной знак спорил бы с фоном: он становится силуэтом цвета текста */
+.btn-main.cashout-btn:not(:disabled) .cur,
+.btn-main.cashout-btn.is-busy .cur {
+    --mark: var(--on-win);
+    --mark-deep: var(--win);
+    --mark-full: none;
+    --mark-solid: inline;
+}
+
+/* Нажатие мягкое: кнопка чуть уменьшается и темнеет */
+.btn-main:active:not(:disabled) {
+    transform: scale(var(--key-press));
+    transition-duration: var(--key-down);
+}
+
+.btn-main:active:not(:disabled)::before {
+    opacity: 0.92;
+}
+
+/* Выключена: тёмное стекло с волосяной границей, заливка погасла */
+.btn-main:disabled,
+.btn-main.skeleton-btn {
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+    color: var(--glass-ink-3);
+    cursor: default;
+}
+
+.btn-main:disabled::before,
+.btn-main.skeleton-btn::before {
+    opacity: 0;
+}
+
+/* Ждёт ответа сервера после нажатия: кнопка остаётся своего цвета и чуть тускнеет, а не вспыхивает тёмным на долю секунды */
+.btn-main.is-busy:disabled {
+    color: var(--on-primary);
+}
+
+.btn-main.cashout-btn.is-busy:disabled {
+    color: var(--on-win);
+}
+
+.btn-main.is-busy:disabled::before {
+    opacity: 0.8;
+}
+
+.btn-main .cur {
+    font-size: 17px;
+}
+
+/* Выключенная кнопка тихая целиком: яркий знак на ней звал бы нажать */
+.btn-main:disabled:not(.is-busy) .cur {
+    filter: var(--mark-quiet);
+}
+
+html.perf-low .btn-main,
+html.perf-low .btn-main::before {
+    transition: none;
+}
+
+/* Второстепенная кнопка: повтор, отмена, действие рядом с основной. Та же клавиша тёмного стекла, что и ½ и 2× в панели */
+.btn-secondary {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-2);
+    height: 44px;
+    padding: 0 var(--space-5);
+    border-radius: var(--radius-control);
+    background: var(--glass-key);
+    box-shadow: inset 0 1px 0 var(--glass-rim), inset 0 0 0 1px var(--glass-rim-soft), 0 0 0 1px var(--glass-outline), 0 1px 2px rgba(0, 0, 0, 0.4);
+    color: var(--glass-ink);
+    font-size: var(--fs-base);
+    font-weight: var(--fw-medium);
+    white-space: nowrap;
+    touch-action: manipulation;
+    transition: transform var(--key-up) var(--ease);
+}
+
+.btn-secondary:active {
+    background: var(--glass-key-down);
+    transform: scale(var(--key-press));
+    transition-duration: var(--key-down);
+}
+
+html.perf-low .btn-secondary {
+    transition: none;
+}
+
+/* Показатели партии прямо на стекле панели: тихая подпись и крупная спокойная цифра */
+.stats-bar {
+    display: flex;
+    align-items: stretch;
+    height: var(--metrics-h);
+}
+
+/* Ширина колонок по содержимому: длинная сумма выигрыша забирает место у коротких соседей */
+.kpi {
+    flex: 1 1 auto;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: center;
+    gap: 2px;
+    padding: 0 var(--space-1) 0 var(--space-3);
+}
+
+.kpi:first-child {
+    padding-left: var(--panel-inset);
+}
+
+/* Самые узкие экраны: 8 px, которые занял общий левый край первой колонки, отдают остальные */
+@media (max-width: 340px) {
+    .kpi:not(:first-child) {
+        padding-left: var(--space-2);
+    }
+}
+
+.kpi-label {
+    font-size: var(--fs-sm);
+    line-height: 14px;
+    color: var(--glass-ink-2);
+    white-space: nowrap;
+}
+
+.kpi-value {
+    display: flex;
+    align-items: center;
+    gap: var(--space-1);
+    max-width: 100%;
+    white-space: nowrap;
+    font-size: var(--fs-xl);
+    line-height: 24px;
+    font-weight: var(--fw-medium);
+    letter-spacing: -0.01em;
+    color: var(--glass-ink);
+}
+
+.kpi-value.multiplier {
+    color: var(--win-text);
+}
+
+.kpi-sep {
+    width: 1px;
+    flex-shrink: 0;
+    margin: var(--space-2) 0;
+    background: var(--glass-rim-low);
+}
+
+/*
+ * Итог партии в потоке раскладки: утка, сумма, подпись. Не закрывает поле и
+ * живёт до следующей партии. Разметку собирает app.renderResult, игра только
+ * выбирает ему место. Высота как у показателей: итог встаёт на их место, и поле не двигается.
+ */
+.result-inline {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    height: var(--metrics-h);
+    animation: rise-in var(--dur-slow) var(--ease) both;
+}
+
+.result-inline .result-anim {
+    width: calc(var(--metrics-h) - 4px);
+    height: calc(var(--metrics-h) - 4px);
+    flex-shrink: 0;
+    margin: 0;
+}
+
+.result-inline .result-anim.is-empty {
+    display: none;
+}
+
+.result-inline .result-anim.is-empty + .result-text {
+    padding-left: var(--panel-inset);
+}
+
+.result-text {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.result-amount {
+    display: flex;
+    align-items: center;
+    gap: var(--space-1);
+    font-size: var(--fs-2xl);
+    line-height: 26px;
+    font-weight: var(--fw-medium);
+    white-space: nowrap;
+}
+
+.result-amount.win {
+    color: var(--win-text);
+}
+
+.result-amount.lose {
+    color: var(--loss-text);
+}
+
+.result-sub {
+    font-size: var(--fs-md);
+    line-height: 16px;
+    color: var(--glass-ink-2);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.result-anim {
+    overflow: hidden;
+}
+
+.result-anim svg {
+    width: 100% !important;
+    height: 100% !important;
+}
+
+.result-anim img {
+    display: block;
+    width: 100%;
+    height: 100%;
+}
+
+@keyframes fade-in {
+    from { opacity: 0; }
+    to { opacity: 1; }
+}
+
+@keyframes rise-in {
+    from { opacity: 0; transform: translateY(8px); }
+    to { opacity: 1; transform: none; }
+}
+
+/*
+ * Переключатель валюты: сегмент-контрол из тёмного стекла, как Week, Month, Quarter в эталоне. По дорожке мягко едет
+ * плашка, её положение задаёт --switch-pos, разметка только в app.renderCurrencySwitch(). У звёзд валюта одна,
+ * и переключателя на экране нет: стили остались для сверки с Advance Iris, откуда перенесён клиент.
+ * Поверхности из токенов --glass-*. Цвет дают сами знаки валют и слабый ореол вокруг выбранного.
+ * Движутся только transform и opacity, в покое ничего не анимируется.
+ */
+.currency-switch {
+    --switch-cell: 82px;
+    --switch-h: 28px;
+    --switch-gap: 2px;
+    --switch-radius: 10px;
+    --switch-hit-up: 13px;
+    --switch-hit-down: 3px;
+    --switch-pos: 0;
+    --switch-press: 1;
+    position: relative;
+    isolation: isolate;
+    display: inline-grid;
+    grid-template-columns: repeat(2, var(--switch-cell));
+    flex-shrink: 0;
+    padding: var(--switch-gap);
+    border-radius: var(--switch-radius);
+    background: rgba(0, 0, 0, 0.14);
+    box-shadow: inset 0 0 0 0.5px var(--glass-rim);
+}
+
+/* Плашка выбранной стороны */
+.currency-switch::before {
+    content: '';
+    position: absolute;
+    z-index: 0;
+    top: var(--switch-gap);
+    left: var(--switch-gap);
+    width: var(--switch-cell);
+    height: var(--switch-h);
+    border-radius: calc(var(--switch-radius) - var(--switch-gap));
+    background: var(--glass-key);
+    box-shadow: inset 0 0.5px 0 var(--glass-glint), inset 0 0 0 0.5px var(--glass-rim-soft), 0 1px 2px rgba(0, 0, 0, 0.4);
+    transform: translateX(calc(var(--switch-pos) * 100%)) scale(var(--switch-press));
+    transition: transform var(--dur-slow) var(--ease);
+}
+
+/* Цель нажатия 44 выступает за дорожку на 11 вверх и на 1 вниз: снизу сразу следующий ряд со своими целями */
+.currency-option {
+    --switch-glow: var(--stars-ring);
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-1);
+    min-width: 0;
+    height: calc(var(--switch-h) + var(--switch-hit-up) + var(--switch-hit-down));
+    margin-block: calc(-1 * var(--switch-hit-up)) calc(-1 * var(--switch-hit-down));
+    padding-top: calc(var(--switch-hit-up) - var(--switch-hit-down));
+    color: var(--glass-ink);
+    font-size: var(--fs-md);
+    font-weight: var(--fw-medium);
+    touch-action: manipulation;
+}
+
+/* Под пальцем на невыбранной стороне проступает тень будущей плашки */
+.currency-option::before {
+    content: '';
+    position: absolute;
+    z-index: -1;
+    inset: var(--switch-hit-up) 0 var(--switch-hit-down);
+    border-radius: calc(var(--switch-radius) - var(--switch-gap));
+    background: var(--glass-rim-low);
+    box-shadow: inset 0 0 0 0.5px var(--glass-rim-low);
+    opacity: 0;
+    transition: opacity var(--key-up) var(--ease);
+}
+
+.currency-option .cur,
+.currency-option-name {
+    position: relative;
+    transition: opacity var(--key-up) var(--ease);
+}
+
+.currency-option-name {
+    opacity: 0.66;
+}
+
+.currency-option .cur {
+    isolation: isolate;
+    font-size: 14px;
+    filter: var(--mark-quiet);
+}
+
+/* Ореол знака: цветной предмет подсвечивает стекло вокруг себя */
+.currency-option .cur::before {
+    content: '';
+    position: absolute;
+    inset: -4px;
+    z-index: -1;
+    border-radius: 50%;
+    background: radial-gradient(closest-side, var(--switch-glow), transparent);
+    opacity: 0;
+    transition: opacity var(--key-up) var(--ease);
+}
+
+.currency-option.active .cur,
+.currency-option:focus-visible .cur {
+    filter: none;
+}
+
+.currency-option.active .currency-option-name,
+.currency-option:focus-visible .currency-option-name {
+    opacity: 1;
+}
+
+.currency-option.active .cur::before {
+    opacity: 0.4;
+}
+
+/* Нажатие мягкое: плашка чуть сжимается, на другой стороне проступают тень плашки и надпись */
+.currency-switch:has(.currency-option.active:active) {
+    --switch-press: var(--key-press);
+}
+
+.currency-switch:has(.currency-option.active:active)::before {
+    background: var(--glass-key-down);
+    transition-duration: var(--key-down);
+}
+
+.currency-switch:not(.is-locked) .currency-option:not(.active):active::before {
+    opacity: 1;
+    transition-duration: var(--key-down);
+}
+
+.currency-switch:not(.is-locked) .currency-option:not(.active):active .cur {
+    filter: none;
+}
+
+.currency-switch:not(.is-locked) .currency-option:not(.active):active .currency-option-name {
+    opacity: 0.86;
+    transition-duration: var(--key-down);
+}
+
+@media (hover: hover) {
+    .currency-switch:not(.is-locked) .currency-option:not(.active):hover .cur {
+        filter: none;
+    }
+
+    .currency-switch:not(.is-locked) .currency-option:not(.active):hover .currency-option-name {
+        opacity: 0.86;
+    }
+}
+
+.currency-option:focus-visible {
+    outline: none;
+}
+
+.currency-switch:has(.currency-option:focus-visible) {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: 2px;
+}
+
+/* Партия идёт: плашка притихла, вторая сторона почти погасла, нажатие только объясняет почему */
+.currency-switch.is-locked::before {
+    background: var(--glass-key-down);
+    box-shadow: inset 0 0 0 0.5px var(--glass-rim-low);
+}
+
+.currency-switch.is-locked .currency-option.active .cur::before {
+    opacity: 0;
+}
+
+.currency-switch.is-locked .currency-option.active .currency-option-name {
+    opacity: 0.72;
+}
+
+.currency-option.locked {
+    cursor: not-allowed;
+}
+
+.currency-option.locked .cur {
+    filter: var(--mark-off);
+    opacity: 0.4;
+}
+
+.currency-option.locked .currency-option-name {
+    opacity: 0.26;
+}
+
+/* Рядом заголовок: на обычных телефонах подпись мельче, он остаётся своего размера */
+@media (max-width: 379px) {
+    .currency-switch {
+        --switch-cell: 76px;
+    }
+
+    .currency-option {
+        gap: 3px;
+        font-size: var(--fs-sm);
+    }
+}
+
+html.perf-low .currency-switch::before {
+    transition-duration: var(--dur);
+}
+
+html.perf-low .currency-option .cur::before {
+    display: none;
+}
+
+/* Самые узкие телефоны: шапка отдаёт место заголовку, заголовок формы рядом с переключателем и подписи пилы мельче */
+@media (max-width: 340px) {
+    .balance-seg {
+        padding: 0 var(--space-1);
+        font-size: var(--fs-sm);
+    }
+
+    .form-title {
+        font-size: var(--fs-md);
+    }
+}
+
+/* =============================================
+   Знаки валют и иконки
+   ============================================= */
+
+/*
+ * Знак валюты: звезда Telegram, символ лежит в index.html, картинка в assets/currency/star.webp.
+ * Размер от font-size рядом. --mark и --mark-deep красят только плоский силуэт на цветной заливке:
+ * он включается --mark-full: none и --mark-solid: inline, как у кнопки «Забрать».
+ */
+.cur {
+    --mark: var(--stars);
+    --mark-deep: var(--stars-deep);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    width: 1.1em !important;
+    height: 1.1em !important;
+    vertical-align: -0.18em;
+    line-height: 1;
+}
+
+.cur svg {
+    display: block;
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+}
+
+.cur.input-glyph {
+    font-size: 18px;
+}
+
+/* =============================================
+   Главная и список игр
+   ============================================= */
+
+.home-view,
+.games-view,
+.contest-view {
+    max-width: var(--content-max);
+    margin: 0 auto;
+    /* Снизу запас под капсулу навигации: её отступ от края 12, высота 56 и зазор 24 до последнего ряда */
+    padding: var(--menu-top) var(--page-x) calc(var(--safe-bottom) + 92px);
+}
+
+.icon-chevron {
+    width: 18px;
+    height: 18px;
+    flex-shrink: 0;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.75;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+.recent-wins-section,
+.home-games-section {
+    margin-top: var(--menu-section-gap);
+}
+
+/* Низкий экран: первая плитка игр должна стоять над капсулой, см. и высоту графика Краша */
+@media (max-height: 640px) {
+    :root {
+        --menu-section-gap: var(--space-6);
+    }
+}
+
+/* Заголовок раздела это тихая подпись, как «Navigation» в эталоне: вес у содержимого раздела */
+.section-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
+    min-height: var(--space-5);
+    margin-bottom: var(--menu-head-gap);
+}
+
+.section-title {
+    min-width: 0;
+    font-size: var(--fs-md);
+    line-height: var(--space-5);
+    font-weight: var(--fw-regular);
+    color: var(--text-3);
+}
+
+.section-link {
+    position: relative;
+    flex-shrink: 0;
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    height: var(--space-5);
+    margin-right: -4px;
+    font-size: var(--fs-md);
+    color: var(--text-2);
+    touch-action: manipulation;
+    transition: opacity var(--dur-fast) var(--ease);
+}
+
+/* Цель нажатия 44 при низкой строке заголовка */
+.section-link::after {
+    content: '';
+    position: absolute;
+    inset: -12px -8px;
+}
+
+.section-link .icon-chevron {
+    width: 16px;
+    height: 16px;
+}
+
+.section-link:active {
+    opacity: 0.6;
+}
+
+/*
+ * Момент главной: карточка Краша: подпись, крупная цифра, пояснение, ниже то же поле, что в игре: ракета на волне, заливка до пола, лента раундов.
+ * Цвет живёт только в графике и в ракете. Всё на холсте рисует CrashHeroCard в app.js, data-state ставит он же: loading, idle, flight, crash, stale, offline.
+ */
+/* Сетка графика одна у карточки и у поля игры */
+.crash-hero,
+.crash-field {
+    --crash-grid: rgba(255, 255, 255, 0.055);
+    --crash-base: rgba(255, 255, 255, 0.13);
+}
+
+.crash-hero {
+    /* Ниже графика лента и поле карточки: зазор под числами даёт оно. Над лентой подписи шкалы. Сторона кадра ракеты до первого замера, точную ставит _measure */
+    --crash-foot: 24px;
+    --crash-foot-gap: 0px;
+    --crash-slide: 480ms;
+    --crash-hero-scale: 24px;
+    --crash-hero-box: clamp(56px, calc(56px + (100vw - 318px) * 0.29), 72px);
+    position: relative;
+    display: block;
+    width: 100%;
+    padding: var(--menu-card-pad) var(--menu-card-pad) var(--space-3);
+    overflow: hidden;
+    text-align: left;
+    background: var(--menu-card);
+    border: 1px solid transparent;
+    border-radius: var(--radius-panel);
+    box-shadow: var(--menu-card-shadow);
+    touch-action: manipulation;
+    transition: transform var(--dur-fast) var(--ease);
+}
+
+.crash-hero:active {
+    transform: scale(var(--press));
+}
+
+/* Стекло ловит свет верхним краем, как у панели под полем */
+.crash-hero::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: var(--radius-panel);
+    right: var(--radius-panel);
+    height: 1px;
+    background: linear-gradient(90deg, rgba(255, 255, 255, 0), var(--glass-glint) 50%, rgba(255, 255, 255, 0));
+    pointer-events: none;
+}
+
+.crash-hero-head {
+    position: relative;
+    z-index: 1;
+    display: block;
+}
+
+.crash-hero-label {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    min-height: 20px;
+    font-size: var(--fs-base);
+    line-height: 20px;
+    font-weight: var(--fw-medium);
+    color: var(--text);
+    white-space: nowrap;
+}
+
+.crash-hero-label .icon-chevron {
+    width: 16px;
+    height: 16px;
+    color: var(--text-3);
+}
+
+.crash-hero-status {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-left: var(--space-2);
+    font-size: var(--fs-md);
+    font-weight: var(--fw-regular);
+    color: var(--text-2);
+}
+
+.crash-hero-dot {
+    width: 6px;
+    height: 6px;
+    flex-shrink: 0;
+    border-radius: 50%;
+    background: var(--accent);
+}
+
+.crash-hero-figure {
+    display: flex;
+    align-items: baseline;
+    /* Высота одна с цифрой и без неё: каркас не прыгает. Цифра меняется 20 раз в секунду, contain не выпускает пересчёт раскладки за эту строку */
+    height: 1.1em;
+    contain: size layout style;
+    margin-top: var(--space-2);
+    font-size: clamp(40px, 12.4vw, 52px);
+    line-height: 1.1;
+    font-weight: var(--fw-medium);
+    letter-spacing: -0.02em;
+    white-space: nowrap;
+    color: var(--text);
+}
+
+/* Знак множителя тише цифр, как год в заголовке эталона */
+.crash-hero-unit {
+    margin-left: 0.04em;
+    font-size: 0.72em;
+    color: var(--text-3);
+}
+
+.crash-hero-note {
+    display: block;
+    min-height: 20px;
+    margin-top: var(--space-1);
+    font-size: var(--fs-md);
+    line-height: 20px;
+    white-space: nowrap;
+    color: var(--text-3);
+}
+
+/* Точка и знак множителя в полёте цвета линии, как в игре: --crash-hue ставит _setFigure */
+.crash-hero[data-state="flight"] .crash-hero-dot {
+    background: var(--crash-hue);
+    animation: crash-hero-live 1.2s var(--ease) infinite;
+}
+
+.crash-hero[data-state="flight"] .crash-hero-unit {
+    color: var(--crash-hue);
+}
+
+.crash-hero[data-state="flight"] .crash-hero-status {
+    color: var(--text);
+}
+
+.crash-hero[data-state="crash"] .crash-hero-value,
+.crash-hero[data-state="crash"] .crash-hero-unit,
+.crash-hero[data-state="crash"] .crash-hero-status {
+    color: var(--loss-text);
+}
+
+.crash-hero[data-state="crash"] .crash-hero-dot {
+    background: var(--loss);
+}
+
+.crash-hero[data-state="stale"] .crash-hero-dot,
+.crash-hero[data-state="offline"] .crash-hero-dot {
+    background: var(--text-4);
+}
+
+/* Раундов нет: прочерк не выдаёт себя за настоящую цифру */
+.crash-hero-figure.is-pending .crash-hero-value,
+.crash-hero-figure.is-pending .crash-hero-unit {
+    color: var(--text-4);
+}
+
+.crash-hero[data-state="loading"] .crash-hero-dot,
+.crash-hero[data-state="loading"] .crash-hero-unit {
+    visibility: hidden;
+}
+
+/* Каркас: на месте цифры и подписи те же тихие полоски, что у ленты выигрышей */
+.crash-hero[data-state="loading"] .crash-hero-figure {
+    align-items: center;
+}
+
+.crash-hero[data-state="loading"] .crash-hero-value::before,
+.crash-hero[data-state="loading"] .crash-hero-note::before {
+    content: '';
+    display: block;
+    width: 152px;
+    height: var(--space-8);
+    border-radius: var(--radius-small);
+    background: rgba(255, 255, 255, 0.06);
+}
+
+.crash-hero[data-state="loading"] .crash-hero-note::before {
+    width: 88px;
+    height: var(--space-2);
+    border-radius: var(--space-1);
+    transform: translateY(6px);
+}
+
+@keyframes crash-hero-live {
+    50% { opacity: 0.35; }
+}
+
+.crash-hero-chart {
+    position: relative;
+    display: block;
+    height: clamp(120px, 19vh, 200px);
+    margin-top: var(--space-3);
+}
+
+/* Низкий экран: график отдаёт место плиткам игр, линии шкалы едут без подписей */
+@media (max-height: 640px) {
+    .crash-hero {
+        --crash-hero-scale: 0px;
+    }
+
+    .crash-hero-chart {
+        height: 96px;
+    }
+}
+
+/* Холст на всю ширину карточки, как поле в игре: заходит за график вверх под подпись и вниз до края. Размер и сдвиг задаёт _measure */
+.crash-hero-canvas {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+}
+
+/* Ракета ждёт на старте настоящей картинкой, как в игре: в покое холст рисовать нечего. На взлёте её в той же позе сменяет холст. Место от flightPad */
+.crash-hero-rest {
+    position: absolute;
+    left: calc(14px - var(--menu-card-pad));
+    bottom: calc(var(--crash-foot) + var(--crash-hero-scale) - var(--crash-hero-box) * 0.1);
+    width: var(--crash-hero-box);
+    height: var(--crash-hero-box);
+    pointer-events: none;
+    animation: crash-hero-rest-in var(--dur-slow) var(--ease) backwards;
+}
+
+.crash-hero-rest img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    opacity: 0;
+    transition: opacity var(--dur) var(--ease);
+    /* Двигатель не горит: огонь отрезан, он запечён в кадр */
+    clip-path: polygon(0 0, 100% 0, 100% 100%, 33% 100%, 25% 83%, 30% 63%, 0 64%);
+}
+
+.crash-hero-rest img.is-loaded {
+    opacity: 1;
+}
+
+html.perf-low .crash-hero-rest img {
+    transition: none;
+}
+
+@keyframes crash-hero-rest-in {
+    from { opacity: 0; transform: translateY(8px) scale(0.96); }
+}
+
+/* Возврат на главную: та же анимация под другим именем запускается заново, см. restart */
+.crash-hero-rest[data-again="a"] {
+    animation-name: crash-hero-rest-in-a;
+}
+
+.crash-hero-rest[data-again="b"] {
+    animation-name: crash-hero-rest-in-b;
+}
+
+@keyframes crash-hero-rest-in-a {
+    from { opacity: 0; transform: translateY(8px) scale(0.96); }
+}
+
+@keyframes crash-hero-rest-in-b {
+    from { opacity: 0; transform: translateY(8px) scale(0.96); }
+}
+
+.crash-hero[data-state="flight"] .crash-hero-rest,
+.crash-hero[data-state="crash"] .crash-hero-rest {
+    visibility: hidden;
+    animation: none;
+}
+
+html.perf-low .crash-hero[data-state="flight"] .crash-hero-dot {
+    animation: none;
+}
+
+/* Лента на карточке во всю её ширину, как на поле игры: отступы те же, см. flightRibbonFrame */
+.crash-hero .crash-ribbon {
+    left: calc(-1 * var(--menu-card-pad));
+    right: calc(-1 * var(--menu-card-pad));
+}
+
+/* Первый ответ сервера: числа встают на место каркаса */
+.crash-hero .crash-ribbon-track.is-appearing {
+    animation: crash-ribbon-in var(--dur-slow) var(--ease) backwards;
+}
+
+@keyframes crash-ribbon-in {
+    from { opacity: 0; }
+}
+
+/* === Последние раунды: одна лента у поля игры и карточки на главной, разметка в flightRibbonHtml. Слева самые новые, справа самые старые. Высота --crash-foot, зазор под числами --crash-foot-gap === */
+.crash-ribbon {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    display: block;
+    height: var(--crash-foot);
+    padding: 0 16px 0 60px;
+    overflow: hidden;
+    contain: strict;
+    pointer-events: none;
+}
+
+/* Подпись ряда в колонке шкалы, как в строке таблицы: в полёте над рядом секунды, и числа не должны выглядеть их продолжением */
+.crash-ribbon-title {
+    position: absolute;
+    left: var(--space-4);
+    bottom: var(--crash-foot-gap);
+    font-size: var(--fs-sm);
+    line-height: var(--space-4);
+    color: var(--text-3);
+}
+
+.crash-ribbon-track {
+    position: relative;
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    height: 100%;
+}
+
+/* Цвет по высоте раунда, та же шкала, что у линии. Чёрточка над числом длиннее у высокого раунда: высокие раунды видны раньше, чем прочитаны цифры */
+.crash-round {
+    position: relative;
+    display: flex;
+    align-items: flex-end;
+    justify-content: flex-end;
+    min-width: 0;
+    padding-bottom: var(--crash-foot-gap);
+    font-size: var(--fs-sm);
+    line-height: var(--space-4);
+    white-space: nowrap;
+    color: rgb(var(--round));
+}
+
+.crash-round::before {
+    content: '';
+    position: absolute;
+    top: 2px;
+    right: 0;
+    width: max(var(--space-1), calc(var(--level) * (100% - var(--space-1))));
+    height: 2px;
+    border-radius: 1px;
+    background: rgb(var(--round));
+    transform-origin: 100% 50%;
+}
+
+.crash-round.is-peak {
+    font-weight: var(--fw-medium);
+}
+
+/* Каркас: тихая полоска на месте числа */
+.crash-round.is-blank::before {
+    top: auto;
+    bottom: calc(var(--crash-foot-gap) + var(--space-1));
+    width: 70%;
+    height: var(--space-2);
+    border-radius: var(--space-1);
+    background: rgba(255, 255, 255, 0.06);
+}
+
+/* Раундов ещё нет, сервер только запустился */
+.crash-ribbon-empty {
+    align-self: end;
+    grid-column: 1 / -1;
+    padding-bottom: var(--crash-foot-gap);
+    font-size: var(--fs-sm);
+    line-height: var(--space-4);
+    white-space: nowrap;
+    color: var(--text-3);
+}
+
+/* Новый раунд появляется слева, вся лента сдвигается вправо на один слот, самый старый гаснет за правым краем. Только transform и opacity */
+.crash-ribbon-track.is-sliding {
+    animation: crash-ribbon-slide var(--crash-slide) var(--ease) backwards;
+}
+
+.crash-round.is-new {
+    animation: crash-round-in var(--crash-slide) var(--ease) backwards;
+}
+
+.crash-round.is-new::before {
+    animation: crash-round-bar var(--crash-slide) var(--ease) var(--dur-fast) backwards;
+}
+
+/* В покое прозрачна сама по себе: анимации после конца не висят в действии и слоёв не держат */
+.crash-round.is-gone {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 100%;
+    width: calc(100% / 6);
+    opacity: 0;
+    animation: crash-round-out var(--dur-slow) var(--ease) backwards;
+}
+
+@keyframes crash-ribbon-slide {
+    from { transform: translateX(calc(-100% / 6)); }
+    to { transform: none; }
+}
+
+/* Первую долю новая клетка прозрачна: она едет через подпись ряда */
+@keyframes crash-round-in {
+    from, 25% { opacity: 0; }
+    to { opacity: 1; }
+}
+
+@keyframes crash-round-out {
+    from { opacity: 1; }
+}
+
+@keyframes crash-round-bar {
+    from { transform: scaleX(0); }
+    to { transform: none; }
+}
+
+/* Узкие экраны: слот тесный, числа не должны сливаться */
+@media (max-width: 380px) {
+    .crash-round,
+    .crash-ribbon-title,
+    .crash-ribbon-empty {
+        font-size: var(--fs-xs);
+    }
+}
+
+/* Самые узкие: в колонке шкалы подпись не входит */
+@media (max-width: 340px) {
+    .crash-ribbon-title {
+        display: none;
+    }
+}
+
+/*
+ * Лента последних выигрышей как выписка: последний выигрыш крупно, как сумма в карточке эталона, с предметом игры на кромке, остальные строками.
+ * Сумма белая, плюс и копейки тише, зелёный только у множителя, как +12% в эталоне. Цифры суммы и множителя стоят одним столбцом, знаки валют своим.
+ * В покое ничего не движется. Появляется только то, что пришло новым: лента сдвигается вниз одним transform, новое проявляется opacity.
+ */
+.wins-card {
+    --win-row-h: 48px;
+    --win-mark: calc(var(--fs-base) * 1.1 + var(--space-1));
+    position: relative;
+    border: 1px solid transparent;
+    border-radius: var(--radius-panel);
+    background: var(--menu-card);
+    box-shadow: var(--menu-card-shadow);
+}
+
+/* Верхняя кромка ловит свет, как у панели ставки: волосок ярче по середине и гаснет к углам */
+.wins-card::after {
+    content: '';
+    position: absolute;
+    top: -1px;
+    left: var(--radius-panel);
+    right: var(--radius-panel);
+    height: 1px;
+    background: linear-gradient(90deg, rgba(255, 255, 255, 0), var(--glass-glint) 50%, rgba(255, 255, 255, 0));
+    pointer-events: none;
+}
+
+/* Предмет в крупной строке обрезается кромкой карточки */
+.wins-clip {
+    isolation: isolate;
+    overflow: hidden;
+    border-radius: calc(var(--radius-panel) - 1px);
+}
+
+.win-feed {
+    padding-bottom: var(--space-2);
+}
+
+.win-feed.is-fresh {
+    animation: fade-in var(--dur) var(--ease) backwards;
+}
+
+/* Высота одна у суммы, каркаса и сообщения: при смене состояний строки под ней не двигаются */
+.win-lead {
+    --win-object: 88px;
+    --win-tilt: -8deg;
+    /* Какая доля предмета уходит за правую кромку */
+    --win-crop: 0.09;
+    position: relative;
+    min-height: 112px;
+    padding: var(--menu-card-pad) var(--menu-card-pad) var(--space-3);
+}
+
+.win-lead.is-long {
+    --win-object: 64px;
+}
+
+.win-lead[data-win-game="crash"] {
+    --win-tilt: 0deg;
+}
+
+.win-lead[data-win-game="tower"] {
+    --win-tilt: 4deg;
+}
+
+/* У Рыбалки под поплавком вода, она лежит ровно */
+.win-lead[data-win-game="fishing"] {
+    --win-tilt: 0deg;
+}
+
+/* У мины справа запал и искра, их кромка не срезает */
+.win-lead[data-win-game="mines"] {
+    --win-crop: 0.04;
+}
+
+.win-object {
+    position: absolute;
+    top: var(--space-2);
+    right: calc(var(--win-object) * var(--win-crop) * -1);
+    width: var(--win-object);
+    height: var(--win-object);
+    object-fit: contain;
+    transform: rotate(var(--win-tilt));
+    pointer-events: none;
+}
+
+.win-lead.is-long .win-object {
+    top: var(--space-1);
+}
+
+.win-figure {
+    position: relative;
+    display: flex;
+    align-items: center;
+    height: 40px;
+    font-size: 36px;
+    line-height: 40px;
+    font-weight: var(--fw-medium);
+    letter-spacing: -0.01em;
+    color: var(--glass-ink);
+    white-space: nowrap;
+}
+
+.win-lead.is-long .win-figure {
+    font-size: 28px;
+}
+
+.win-figure .cur {
+    margin: 0 0 0 0.22em;
+    font-size: 0.78em;
+}
+
+.win-plus {
+    margin-right: 1px;
+    font-weight: var(--fw-regular);
+    color: var(--glass-ink-3);
+}
+
+.win-cents {
+    color: var(--glass-ink-3);
+}
+
+.win-by {
+    position: relative;
+    display: flex;
+    align-items: baseline;
+    gap: var(--space-2);
+    min-height: 20px;
+    margin-top: var(--space-1);
+    white-space: nowrap;
+}
+
+.win-game,
+.win-who {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.win-game {
+    font-size: var(--fs-base);
+    line-height: 20px;
+    color: var(--glass-ink);
+}
+
+.win-by .win-game {
+    flex: none;
+}
+
+.win-by .win-who {
+    font-size: var(--fs-md);
+    line-height: 16px;
+    color: var(--glass-ink-2);
+}
+
+.win-note {
+    position: relative;
+    min-height: 18px;
+    margin-top: 2px;
+    font-size: var(--fs-md);
+    line-height: 18px;
+    color: var(--glass-ink-2);
+    white-space: nowrap;
+}
+
+.win-note .cur {
+    margin: 0 0 0 var(--space-1);
+    font-size: var(--fs-md);
+}
+
+.win-mult {
+    color: var(--win-text);
+}
+
+/* Строки лежат в колодце того же стекла, что ввод суммы в панели. Поле колодца и отступ строки в сумме дают тот же левый край, что у крупной суммы */
+.win-list {
+    list-style: none;
+    margin: 0 var(--space-2);
+    padding: var(--space-1) 0;
+    border-radius: calc(var(--radius-panel) - 1px - var(--space-2));
+    background: var(--glass-well);
+    box-shadow: var(--glass-shadow-well);
+}
+
+.win-row {
+    display: grid;
+    grid-template-columns: 36px minmax(0, 1fr);
+    grid-template-rows: 20px 16px;
+    column-gap: var(--space-3);
+    align-content: center;
+    height: var(--win-row-h);
+    padding: 0 var(--space-2);
+}
+
+.win-tile {
+    grid-row: 1 / 3;
+    align-self: center;
+    display: grid;
+    place-items: center;
+    width: 36px;
+    height: 36px;
+    border-radius: var(--radius-control);
+    background: var(--glass-key);
+    box-shadow: inset 0 1px 0 var(--glass-rim-soft), inset 0 0 0 1px var(--glass-rim-low);
+}
+
+.win-tile img {
+    display: block;
+    width: 26px;
+    height: 26px;
+    object-fit: contain;
+}
+
+.win-line {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--space-3);
+    min-width: 0;
+    white-space: nowrap;
+}
+
+.win-amount {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    font-size: var(--fs-base);
+    line-height: 20px;
+    font-weight: var(--fw-medium);
+    color: var(--glass-ink);
+}
+
+.win-amount .cur {
+    margin: 0 0 0 var(--space-1);
+    font-size: var(--fs-base);
+}
+
+.win-amount .win-cents {
+    color: var(--glass-ink-2);
+}
+
+.win-sub {
+    font-size: var(--fs-sm);
+    line-height: 16px;
+    letter-spacing: 0.01em;
+    color: var(--text-3);
+}
+
+.win-sub .win-mult {
+    flex: none;
+    margin-right: var(--win-mark);
+}
+
+/* Название валюты для чтения с экрана: знак нарисован и скрыт от него */
+.win-sr {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+}
+
+/* Каркас при загрузке: те же строки и высоты, без мерцания */
+.skeleton-bar {
+    display: block;
+    flex: none;
+    height: var(--space-2);
+    border-radius: var(--space-1);
+    background: rgba(255, 255, 255, 0.06);
+}
+
+.skeleton-bar.is-figure {
+    width: 152px;
+    height: var(--space-6);
+    border-radius: var(--radius-small);
+}
+
+.skeleton-bar.is-by {
+    width: 176px;
+}
+
+.skeleton-bar.is-note {
+    width: 128px;
+}
+
+.skeleton-bar.is-game {
+    width: 56px;
+}
+
+.skeleton-bar.is-amount {
+    width: 72px;
+    margin-right: var(--win-mark);
+}
+
+.skeleton-bar.is-who {
+    width: 104px;
+}
+
+.skeleton-bar.is-mult {
+    width: 32px;
+    margin-right: var(--win-mark);
+}
+
+.win-lead.is-ghost .win-by,
+.win-row.is-ghost .win-line {
+    align-items: center;
+}
+
+.win-lead.is-ghost .win-note {
+    display: flex;
+    align-items: center;
+}
+
+.win-row.is-ghost .win-tile {
+    background: rgba(255, 255, 255, 0.035);
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.03);
+}
+
+/* Пусто и ошибка: сообщение на месте суммы, пустые строки под ним гаснут и не выдают себя за загрузку */
+.win-lead.is-message {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
+}
+
+.win-message {
+    min-width: 0;
+}
+
+.win-message-title {
+    font-size: var(--fs-base);
+    line-height: 20px;
+    font-weight: var(--fw-medium);
+    color: var(--glass-ink);
+}
+
+.win-message-text {
+    margin-top: 2px;
+    font-size: var(--fs-md);
+    line-height: 18px;
+    color: var(--glass-ink-2);
+}
+
+.win-retry {
+    flex: none;
+    padding: 0 var(--space-4);
+}
+
+.win-marks {
+    flex: none;
+    display: flex;
+    margin-right: var(--space-1);
+    font-size: 36px;
+}
+
+.win-marks .cur {
+    margin: 0;
+}
+
+.win-marks .cur + .cur {
+    margin-left: -8px;
+}
+
+.win-ghosts {
+    -webkit-mask-image: linear-gradient(180deg, rgba(0, 0, 0, 0.7), rgba(0, 0, 0, 0));
+    mask-image: linear-gradient(180deg, rgba(0, 0, 0, 0.7), rgba(0, 0, 0, 0));
+}
+
+/* Новый выигрыш: лента съезжает на его высоту, сумма и предмет проявляются сверху, по карточке один раз проходит мягкий зелёный свет */
+.win-lead.is-new > * {
+    animation: win-arrive var(--dur-slow) var(--ease) backwards;
+}
+
+.win-lead.is-new > .win-object {
+    animation-name: win-object-arrive;
+}
+
+.win-lead.is-new::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(180deg, var(--win-soft), rgba(76, 195, 138, 0));
+    opacity: 0;
+    animation: win-wash 1200ms var(--ease);
+    pointer-events: none;
+}
+
+/* Новые строки проявляются, когда старые уже освободили их место: текст не накладывается */
+.win-row.is-new {
+    animation: win-arrive var(--dur-slow) var(--ease) backwards;
+    animation-delay: calc(var(--dur-fast) + var(--win-order) * 40ms);
+}
+
+.win-row.is-shift {
+    animation: win-shift var(--dur-slow) var(--ease) backwards;
+}
+
+@keyframes win-arrive {
+    from { opacity: 0; transform: translateY(-8px); }
+    to { opacity: 1; transform: none; }
+}
+
+@keyframes win-object-arrive {
+    from { opacity: 0; transform: translateY(-8px) rotate(var(--win-tilt)) scale(0.92); }
+    to { opacity: 1; transform: rotate(var(--win-tilt)); }
+}
+
+@keyframes win-shift {
+    from { transform: translateY(calc(var(--win-shift) * var(--win-row-h) * -1)); }
+    to { transform: none; }
+}
+
+/* Свет держится, пока сумма проявляется, и только потом гаснет */
+@keyframes win-wash {
+    0%, 25% { opacity: 1; }
+    100% { opacity: 0; }
+}
+
+html.perf-low .win-feed.is-fresh,
+html.perf-low .win-lead.is-new > *,
+html.perf-low .win-lead.is-new::before,
+html.perf-low .win-row.is-new,
+html.perf-low .win-row.is-shift {
+    animation: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .win-feed.is-fresh,
+    .win-lead.is-new > *,
+    .win-lead.is-new > .win-object,
+    .win-lead.is-new::before,
+    .win-row.is-new,
+    .win-row.is-shift {
+        animation: none;
+    }
+}
+
+/* Самые узкие экраны: сумма и предмет уступают друг другу, чтобы не встретиться */
+@media (max-width: 340px) {
+    .win-figure {
+        font-size: 32px;
+    }
+
+    .win-lead {
+        --win-object: 72px;
+    }
+
+    .win-lead.is-long {
+        --win-object: 52px;
+    }
+
+    .win-marks {
+        margin-right: 0;
+        font-size: 28px;
+    }
+}
+
+/*
+ * Карточки игр: стекло меню и один предмет, который лежит на углу и обрезается кромкой, как карты в «Paid this month» эталона.
+ * Нажатие: карточка чуть проседает, предмет остаётся на месте и подаётся навстречу пальцу, под пальцем загорается свет, как у капсулы.
+ */
+.game-card,
+.game-list-card {
+    position: relative;
+    isolation: isolate;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    min-width: 0;
+    overflow: hidden;
+    padding: var(--menu-card-pad);
+    text-align: left;
+    background: var(--menu-card);
+    border: 1px solid transparent;
+    border-radius: var(--radius-card);
+    box-shadow: var(--menu-card-shadow);
+    transition: transform var(--key-up) var(--ease);
+}
+
+.game-card::after,
+.game-list-card::after {
+    content: '';
+    position: absolute;
+    z-index: 2;
+    inset: 0;
+    background: radial-gradient(136px circle at var(--press-x, 50%) var(--press-y, 0%), rgba(255, 255, 255, 0.09), rgba(255, 255, 255, 0));
+    opacity: 0;
+    transition: opacity var(--key-up) var(--ease);
+    pointer-events: none;
+}
+
+/* Текст над предметом, свет над всем */
+.game-card > span,
+.game-list-card > span {
+    position: relative;
+    z-index: 1;
+}
+
+.game-card[data-game]:active,
+.game-list-card[data-game]:active {
+    transform: scale(var(--key-press));
+    transition-duration: var(--key-down);
+}
+
+.game-card[data-game]:active::after,
+.game-list-card[data-game]:active::after {
+    opacity: 1;
+    transition-duration: var(--key-down);
+}
+
+.game-card-object,
+.game-list-object {
+    position: absolute;
+    z-index: 0;
+    right: calc(var(--art) * var(--art-x, -0.03));
+    bottom: calc(var(--art) * var(--art-y, -0.16));
+    width: var(--art);
+    height: var(--art);
+    object-fit: contain;
+    filter: drop-shadow(-6px 12px 16px rgba(0, 0, 0, 0.6));
+    transform: translateY(var(--art-lift, 0px)) rotate(var(--art-tilt, 0deg)) scale(var(--art-scale, 1));
+    transition: transform var(--key-up) var(--ease);
+    pointer-events: none;
+}
+
+html.perf-low .game-card-object,
+html.perf-low .game-list-object,
+.coming-soon .game-card-object,
+.coming-soon .game-list-object {
+    filter: none;
+}
+
+/*
+ * Посадка по игре, доли стороны рисунка за правым и нижним краем. Границы среза задали сами рисунки: у Башни предмет занимает 14–83 % ширины,
+ * у Мин запал до 95 %, у Шарика узел либо виден целиком, либо срезан совсем, поэтому снизу от 14 %.
+ */
+[data-art="crash"] {
+    --art-x: -0.08;
+    --art-y: -0.12;
+}
+
+[data-art="mines"] {
+    --art-tilt: -6deg;
+}
+
+[data-art="tower"] {
+    --art-x: -0.14;
+    --art-y: -0.18;
+}
+
+[data-art="balloon"] {
+    --art-x: -0.06;
+    --art-y: 0.02;
+    --art-tilt: 6deg;
+}
+
+/* Шайба летит над плитой льда с домом: след броска у правого края рисунка остаётся внутри карточки, срезается только низ плиты */
+[data-art="puck"] {
+    --art-x: 0.02;
+    --art-y: -0.1;
+}
+
+/* Поплавок в пятне воды: вода лежит ровно, поэтому без поворота. Нижний край карточки срезает только ближний край воды */
+[data-art="fishing"] {
+    --art-x: -0.03;
+    --art-y: -0.1;
+}
+
+[data-game]:active > .game-card-object,
+[data-game]:active > .game-list-object {
+    --art-lift: -2px;
+    --art-scale: 1.03;
+    transition-duration: var(--key-down);
+}
+
+html.perf-low .game-card[data-game]:active,
+html.perf-low .game-list-card[data-game]:active {
+    transform: none;
+}
+
+html.perf-low [data-game]:active > .game-card-object,
+html.perf-low [data-game]:active > .game-list-object {
+    --art-lift: 0px;
+    --art-scale: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .game-card[data-game]:active,
+    .game-list-card[data-game]:active {
+        transform: none;
+    }
+
+    [data-game]:active > .game-card-object,
+    [data-game]:active > .game-list-object {
+        --art-lift: 0px;
+        --art-scale: 1;
+    }
+}
+
+/* «Скоро»: стекла ещё нет, углубление в той же поверхности. Предмет в тени, карточка не откликается */
+.game-card.coming-soon,
+.game-list-card.coming-soon {
+    flex-direction: row;
+    justify-content: flex-start;
+    align-items: center;
+    gap: var(--space-3);
+    min-height: 64px;
+    padding-top: var(--space-3);
+    padding-bottom: var(--space-3);
+    background: var(--glass-well);
+    border: 0;
+    box-shadow: var(--glass-shadow-well);
+}
+
+.coming-soon .game-card-object,
+.coming-soon .game-list-object {
+    --art: 96px;
+    --art-x: -0.03;
+    --art-y: -0.24;
+    opacity: 0.4;
+}
+
+.coming-soon .game-card-name {
+    font-size: var(--fs-base);
+    line-height: 20px;
+    font-weight: var(--fw-regular);
+    color: var(--text-2);
+}
+
+.game-soon {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    font-size: var(--fs-sm);
+    line-height: 16px;
+    color: var(--text-3);
+}
+
+.game-soon-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--text-3);
+    box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.06);
+}
+
+/* ── Главная: быстрый вход. Витрина из четырёх игр, состав в HOME_GAMES в app.js: Рыбалка и Мины слева, высокая Башня справа, под ними Шайба низкой плиткой во всю ширину. Плитки «Скоро» встают тихими полосами ниже, в свои ряды ── */
+.quick-games-grid {
+    --tile-h: clamp(136px, 41vw, 176px);
+    --tile-wide-h: clamp(96px, 28vw, 120px);
+    --art: clamp(100px, 31vw, 128px);
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-rows: repeat(2, var(--tile-h)) var(--tile-wide-h);
+    gap: var(--menu-card-gap);
+}
+
+/* Узкий экран: строка плитки остаётся одной строкой и не заходит на предмет */
+@media (max-width: 340px) {
+    .quick-games-grid {
+        --menu-card-pad: var(--space-3);
+    }
+}
+
+.game-card[data-art="tower"] {
+    --art: clamp(176px, 54vw, 224px);
+    --art-y: -0.05;
+    grid-column: 2;
+    grid-row: 1 / span 2;
+}
+
+/* Здание стоит на нижнем крае плитки по центру: в файле оно занимает 14–83 % ширины, середина на 48,5 % */
+.game-card[data-art="tower"] .game-card-object {
+    right: auto;
+    left: calc(50% - var(--art) * 0.485);
+}
+
+/* Шарика на витрине сейчас нет, размер остаётся на случай, если его вернут в HOME_GAMES */
+.game-card[data-art="balloon"] {
+    --art: clamp(88px, 27vw, 116px);
+}
+
+/*
+ * На плитке подпись стоит прямо над рисунком, а поплавок с антенной высокий. Рисунок опущен ниже, чем в списке: край плитки срезает ближнюю воду.
+ * Размер считается от высоты плитки: 57 px занимает подпись, 8 px зазор до бусины антенны, над краем плитки видно 0,76 стороны рисунка от бусины вниз.
+ * Так антенна не подходит к строке «Не порви леску» ни на одной ширине, а на широких экранах поплавок растёт вместе с плиткой
+ */
+.game-card[data-art="fishing"] {
+    --art: clamp(100px, calc((var(--tile-h, 160px) - 65px) / 0.76), 148px);
+    --art-y: -0.18;
+}
+
+/* Шайба под обоими столбцами, низкой плиткой во всю ширину: подпись в одну строку слева по середине высоты, рисунок справа, срезается только низ плиты льда */
+.game-card[data-art="puck"] {
+    --art: clamp(104px, 32vw, 136px);
+    --art-x: 0.06;
+    --art-y: -0.24;
+    grid-column: 1 / -1;
+    grid-row: 3;
+    justify-content: center;
+}
+
+.game-card.coming-soon {
+    grid-column: 1 / -1;
+}
+
+.game-card-name {
+    font-size: var(--fs-lg);
+    line-height: 24px;
+    font-weight: var(--fw-medium);
+    color: var(--text);
+}
+
+.game-card-desc {
+    font-size: var(--fs-md);
+    line-height: 16px;
+    text-wrap: balance;
+    color: var(--text-3);
+}
+
+/* ── «Все игры»: сводка по каждой игре, крупная спокойная цифра и подпись под ней ── */
+.games-list {
+    --art: clamp(112px, 36vw, 148px);
+    display: flex;
+    flex-direction: column;
+    gap: var(--menu-card-gap);
+}
+
+.game-list-card {
+    justify-content: center;
+    width: 100%;
+    min-height: clamp(124px, 36vw, 144px);
+}
+
+.game-list-card[data-art="tower"] {
+    --art: clamp(136px, 43vw, 172px);
+}
+
+.game-list-card[data-art="balloon"] {
+    --art: clamp(100px, 32vw, 132px);
+}
+
+.game-list-name {
+    font-size: var(--fs-base);
+    line-height: 20px;
+    color: var(--text-2);
+}
+
+/* Высота строк задана: тихие слова и знак валюты не сдвигают текст, подписи во всех карточках стоят на одном месте */
+.game-list-figure {
+    height: 36px;
+    margin-top: var(--space-2);
+    font-size: var(--fs-3xl);
+    line-height: 36px;
+    font-weight: var(--fw-medium);
+    letter-spacing: -0.01em;
+    white-space: nowrap;
+    color: var(--text);
+}
+
+.game-list-dim {
+    font-size: 0.72em;
+    font-weight: var(--fw-regular);
+    letter-spacing: 0;
+    color: var(--text-3);
+}
+
+/* Раундов ещё нет: прочерк той же высоты, что цифра, и не выдаёт себя за неё */
+.game-list-figure.is-pending,
+.game-list-figure.is-pending .game-list-dim {
+    color: var(--text-4);
+}
+
+.game-list-win {
+    color: var(--win-text);
+}
+
+.game-list-note {
+    height: 16px;
+    margin-top: var(--space-2);
+    font-size: var(--fs-md);
+    line-height: 16px;
+    white-space: nowrap;
+    color: var(--text-3);
+}
+
+/* =============================================
+   Конкурс, третья вкладка
+   Фонд крупно прямо на странице, как баланс в финтех-приложении, справа утка с билетом. Ниже карточки того же стекла, что на главной:
+   отсчёт до итогов, мои билеты со шкалой до следующего, топ 10. Цвет только у утки, знаков и всего, что про билеты:
+   лимонное золото знака #mark-ticket, светлее и желтее звезды валюты. Разметку и состояния делает _renderContest в app.js:
+   data-state у .contest-view: loading, error, none, active, counting, finished. В покое движется только утка, пока видна.
+   ============================================= */
+
+.contest-view {
+    --contest-art: clamp(124px, 40vw, 172px);
+    /* Цвет билета: лимонный, как его светлая сторона, и янтарный тёмный край. Золото звезды валюты, --stars, оранжевее */
+    --contest-ticket: #ffd84a;
+    --contest-ticket-deep: #d99210;
+}
+
+/* Сверху 8 px сверх обычного отступа меню: утка подпрыгивает на 15 px, и верхний край прокрутки иначе срезал бы ей макушку */
+.contest-head {
+    position: relative;
+    display: flex;
+    align-items: center;
+    min-height: calc(var(--contest-art) - var(--space-4));
+    margin-top: var(--space-2);
+}
+
+/*
+ * Утка выходит на поле страницы справа, текст на неё не заходит: справа у шапки отступ под неё. Место держится и без рисунка.
+ * Тень на обёртке, а не на утке: у утки движется transform, тень стоит на месте вместе с ней одним слоем.
+ * Утка рисуется последней (z-index): её слои движутся без конца, и текст поверх них иначе вставал бы своим слоем наложения
+ */
+.contest-art {
+    position: absolute;
+    z-index: 1;
+    top: 50%;
+    right: calc(-1 * var(--space-3));
+    width: var(--contest-art);
+    height: var(--contest-art);
+    margin-top: calc(var(--contest-art) / -2);
+    filter: drop-shadow(-6px 12px 16px rgba(0, 0, 0, 0.6));
+    pointer-events: none;
+}
+
+.contest-art .contest-duck {
+    width: 100%;
+    height: 100%;
+}
+
+/*
+ * Утка с билетом на экране «Конкурс». Рисунки assets/contest/duck-ticket-*.svg, генератор .agents/утка/src/gen-contest.mjs.
+ * Слои одного квадрата: сам элемент утка с глазами, ::before билет с крылом, три вложенных .contest-duck-spark искры у билета.
+ * Размер и место задаёт экран, элемент должен быть блоком с позицией (absolute или relative), квадратным.
+ * Прыжок один раз при появлении и по классу .is-cheer (transform). После него утка живёт: медленно покачивает билетом
+ * (rotate и translate, не те свойства, что у прыжка: они складываются), а искры стоят на месте и мягко гаснут и вспыхивают
+ * (opacity и scale). Всё на компоновщике. Вне экрана стоит: .is-away ставит _watchContestDuck в app.js, скрытую вкладку держит .view-kept.
+ * Элемент не пересоздавать при опросе: каждое новое появление снова прыгает.
+ */
+:where(.contest-duck) {
+    position: relative;
+    display: block;
+    aspect-ratio: 1;
+}
+
+.contest-duck,
+.contest-duck::before,
+.contest-duck-spark {
+    background-position: 50% 50%;
+    background-repeat: no-repeat;
+    background-size: 100% 100%;
+    pointer-events: none;
+}
+
+.contest-duck {
+    background-image: url(/static/assets/contest/duck-ticket-body.svg);
+    /* Ноги утки: середина низа тела */
+    transform-origin: 57% 97%;
+    animation: contest-duck-hop 900ms var(--ease) 80ms backwards;
+}
+
+/* Крыло и билет один слой: качаются вместе, билет не выскальзывает из крыла. Покачивание начинается с покоя, когда прыжок улёгся */
+.contest-duck::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background-image: url(/static/assets/contest/duck-ticket-hold.svg);
+    /* Крыло держит билет у груди: качается вокруг неё */
+    transform-origin: 52% 64%;
+    animation: contest-duck-swing 1200ms var(--ease) 140ms backwards, contest-duck-wave 3600ms linear 1340ms infinite;
+}
+
+/*
+ * Искры у билета стоят на своих местах, билет качается сам по себе. Каждая своим циклом и сдвигом, вместе они не гаснут.
+ * Место и размер в долях квадрата 460: искры из прежнего duck-ticket-hold.svg, как в целой утке duck-ticket.svg
+ */
+.contest-duck-spark {
+    position: absolute;
+    left: var(--x);
+    top: var(--y);
+    width: var(--w);
+    height: var(--h);
+    background-image: url(/static/assets/contest/duck-ticket-spark.svg);
+    animation: contest-duck-spark var(--t) ease-in-out var(--d) infinite;
+}
+
+.contest-duck-spark:nth-child(1) { --x: 8.478%; --y: 36.739%; --w: 7.391%; --h: 8.261%; --t: 3100ms; --d: -400ms; }
+.contest-duck-spark:nth-child(2) { --x: 15%; --y: 31.522%; --w: 3.478%; --h: 3.913%; --t: 4300ms; --d: -2600ms; }
+.contest-duck-spark:nth-child(3) { --x: 14.348%; --y: 78.478%; --w: 5.217%; --h: 5.652%; --t: 3700ms; --d: -1500ms; }
+
+/* Утка за краем прокрутки или на скрытой вкладке замирает как есть и не тратит кадров, вернулась: продолжает с того же места */
+.contest-duck.is-away,
+.contest-duck.is-away::before,
+.contest-duck.is-away .contest-duck-spark,
+.view-kept .contest-duck,
+.view-kept .contest-duck::before,
+.view-kept .contest-duck-spark {
+    animation-play-state: paused;
+}
+
+/* Билетов стало больше: то же движение заново. Другие имена кадров перезапускают анимацию; класс можно не снимать,
+   а для следующего раза снять, прочитать offsetWidth и поставить снова */
+.contest-duck.is-cheer {
+    animation-name: contest-duck-hop-again;
+}
+
+.contest-duck.is-cheer::before {
+    animation-name: contest-duck-swing-again, contest-duck-wave;
+}
+
+/* Подпрыгнула от низа и спружинила, как утка в номере Башни */
+@keyframes contest-duck-hop {
+    0% { opacity: 0; transform: translateY(8%) scale(1.06, 0.86); }
+    30% { opacity: 1; transform: translateY(-5%) scale(0.96, 1.05); }
+    54% { transform: translateY(0.5%) scale(1.03, 0.97); }
+    76% { transform: scale(0.99, 1.01); }
+    100% { transform: none; }
+}
+
+@keyframes contest-duck-hop-again {
+    0% { transform: none; }
+    22% { transform: translateY(1%) scale(1.04, 0.94); }
+    46% { transform: translateY(-5%) scale(0.97, 1.04); }
+    66% { transform: translateY(0.5%) scale(1.02, 0.98); }
+    84% { transform: scale(0.995, 1.005); }
+    100% { transform: none; }
+}
+
+/* Билет догоняет прыжок и качается в крыле */
+@keyframes contest-duck-swing {
+    0% { transform: translateY(6%) rotate(-8deg); }
+    30% { transform: translateY(-2%) rotate(4deg); }
+    52% { transform: rotate(-2.4deg); }
+    72% { transform: rotate(1deg); }
+    100% { transform: none; }
+}
+
+@keyframes contest-duck-swing-again {
+    0% { transform: none; }
+    24% { transform: translateY(-2%) rotate(-5deg); }
+    46% { transform: rotate(4deg); }
+    66% { transform: rotate(-2deg); }
+    84% { transform: rotate(0.8deg); }
+    100% { transform: none; }
+}
+
+/*
+ * Покачивание билетом: почти синус, четверти с половинками синуса на входе и выходе. Скорость сходится на стыках
+ * и на повторе цикла, начало и конец в покое: после прыжка билет трогается без рывка. Вверх он чуть поднимается
+ */
+@keyframes contest-duck-wave {
+    0% { rotate: 0deg; translate: 0 0; animation-timing-function: cubic-bezier(0.61, 1, 0.88, 1); }
+    25% { rotate: 2.8deg; translate: 0 -0.6%; animation-timing-function: cubic-bezier(0.12, 0, 0.39, 0); }
+    50% { rotate: 0deg; translate: 0 0; animation-timing-function: cubic-bezier(0.61, 1, 0.88, 1); }
+    75% { rotate: -2.4deg; translate: 0 0.4%; animation-timing-function: cubic-bezier(0.12, 0, 0.39, 0); }
+    100% { rotate: 0deg; translate: 0 0; }
+}
+
+/* Искра мягко гаснет дотла, вспыхивает чуть больше себя и успокаивается */
+@keyframes contest-duck-spark {
+    0%, 100% { opacity: 1; scale: 1; }
+    45% { opacity: 0; scale: 0.5; }
+    72% { opacity: 1; scale: 1.15; }
+    86% { scale: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .contest-duck,
+    .contest-duck::before,
+    .contest-duck-spark {
+        animation: none !important;
+    }
+}
+
+html.perf-low .contest-duck,
+html.perf-low .contest-duck::before,
+html.perf-low .contest-duck-spark {
+    animation: none;
+}
+
+/* Рисунок занимает квадрат почти целиком, билет начинается в 6 % от его левого края: текст кончается за 8 px до него */
+.contest-hero {
+    position: relative;
+    min-width: 0;
+    width: 100%;
+    padding: var(--space-2) calc(var(--contest-art) * 0.94 - var(--space-3) + var(--space-2)) var(--space-2) 0;
+}
+
+.contest-label {
+    font-size: var(--fs-base);
+    line-height: 20px;
+    color: var(--text-2);
+}
+
+.contest-fund {
+    display: flex;
+    align-items: center;
+    height: 1.15em;
+    margin-top: var(--space-1);
+    font-size: clamp(32px, 10.4vw, 48px);
+    line-height: 1.15;
+    font-weight: var(--fw-medium);
+    letter-spacing: -0.02em;
+    white-space: nowrap;
+    color: var(--text);
+}
+
+/* Фонд семизначный и длиннее: ступенью мельче, чтобы не зайти на утку */
+.contest-fund.is-long {
+    font-size: clamp(26px, 8.4vw, 40px);
+}
+
+/* До старта на месте фонда «Скоро старт»: заголовок, а не цифра, поэтому ступенью мельче и в одну строку до утки */
+.contest-fund.is-soon {
+    font-size: clamp(26px, 8.2vw, 34px);
+    letter-spacing: -0.01em;
+}
+
+.contest-fund .cur {
+    margin-left: 0.18em;
+    font-size: 0.78em;
+}
+
+/* Правило под фондом читается, а не прячется: второй текст и 14 px на обычном телефоне, 13 px на узком, где столбец рядом с уткой в 190 px */
+.contest-note {
+    margin-top: var(--space-2);
+    font-size: clamp(13px, 3.6vw, 14px);
+    line-height: calc(1em + 6px);
+    color: var(--text-2);
+    text-wrap: pretty;
+}
+
+.contest-note .cur {
+    margin-inline: 0.12em;
+}
+
+/* Числа в правиле: сколько всего билетов и сколько сейчас на каждый. Цветом основного текста, чтобы читались сразу, и не рвутся со знаком */
+.contest-note b {
+    font-weight: var(--fw-medium);
+    color: var(--text);
+    white-space: nowrap;
+}
+
+.contest-stake {
+    white-space: nowrap;
+}
+
+/* Карточки экрана: стекло меню и волосок света по верхней кромке, как у карточки Краша */
+.contest-clock,
+.contest-me,
+.contest-invite,
+.contest-top {
+    position: relative;
+    background: var(--menu-card);
+    border: 1px solid transparent;
+    border-radius: var(--radius-panel);
+    box-shadow: var(--menu-card-shadow);
+}
+
+.contest-clock::before,
+.contest-me::before,
+.contest-invite::before,
+.contest-top::before {
+    content: '';
+    position: absolute;
+    top: -1px;
+    left: var(--radius-panel);
+    right: var(--radius-panel);
+    height: 1px;
+    background: linear-gradient(90deg, rgba(255, 255, 255, 0), var(--glass-glint) 50%, rgba(255, 255, 255, 0));
+    pointer-events: none;
+}
+
+/* ── Отсчёт: три ячейки в колодцах того же стекла, что поле суммы в панели. Отступ 12 держит радиус 12 внутри 24 ── */
+.contest-clock {
+    margin-top: var(--space-4);
+    padding: var(--space-3);
+}
+
+.contest-clock-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
+    min-height: 20px;
+    padding: 0 var(--space-1);
+    font-size: var(--fs-md);
+    line-height: 20px;
+    white-space: nowrap;
+}
+
+.contest-clock-title {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    min-width: 0;
+    color: var(--text-2);
+}
+
+.contest-clock-date {
+    color: var(--text-3);
+}
+
+.contest-cells {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--space-2);
+    margin-top: var(--space-3);
+}
+
+.contest-cell {
+    display: flex;
+    align-items: baseline;
+    justify-content: center;
+    gap: var(--space-1);
+    height: 56px;
+    padding-top: 14px;
+    border-radius: var(--radius-control);
+    background: var(--glass-well);
+    box-shadow: var(--glass-shadow-well);
+    white-space: nowrap;
+}
+
+.contest-cell-value {
+    font-size: var(--fs-2xl);
+    line-height: 28px;
+    font-weight: var(--fw-medium);
+    letter-spacing: -0.01em;
+    color: var(--glass-ink);
+}
+
+.contest-cell-unit {
+    font-size: var(--fs-md);
+    color: var(--glass-ink-3);
+}
+
+/* Вне отсчёта на его месте состояние конкурса: точка, заголовок и одна-две строки */
+.contest-clock.is-status .contest-clock-title {
+    font-size: var(--fs-base);
+    font-weight: var(--fw-medium);
+    color: var(--text);
+}
+
+.contest-clock-text {
+    margin-top: var(--space-1);
+    padding: 0 var(--space-1) var(--space-1);
+    font-size: var(--fs-md);
+    line-height: 18px;
+    color: var(--text-3);
+    text-wrap: pretty;
+}
+
+.contest-dot {
+    flex: none;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--text-3);
+}
+
+.contest-dot.is-live {
+    background: var(--contest-ticket);
+}
+
+.contest-dot.is-wait {
+    background: var(--warn);
+}
+
+.contest-dot.is-off {
+    background: var(--text-4);
+}
+
+.contest-dot.is-done {
+    background: var(--win);
+}
+
+/* До старта: колодцы отсчёта пустые, цифры и единицы цветом недоступного */
+.contest-clock.is-idle .contest-cell-value,
+.contest-clock.is-idle .contest-cell-unit {
+    color: var(--text-4);
+}
+
+/*
+ * Путь конкурса после отсчёта: старт, итоги, выплата точками на одной линии в колодце, как статус перевода. Пройденное цветом билета,
+ * выплата ждёт янтарным кольцом или зачислена зелёным. Средняя точка ровно посередине линии: три равные колонки, крайние точки у краёв
+ */
+.contest-route {
+    --route-done: 50%;
+    --route-well: #1e1e1e;
+    position: relative;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--space-2);
+    margin-top: var(--space-3);
+    padding: var(--space-3);
+    border-radius: var(--radius-control);
+    background: var(--glass-well);
+    box-shadow: var(--glass-shadow-well);
+    list-style: none;
+}
+
+.contest-route.is-paid {
+    --route-done: 100%;
+}
+
+.contest-route::before {
+    content: '';
+    position: absolute;
+    top: calc(var(--space-3) + 4px);
+    left: calc(var(--space-3) + 5px);
+    right: calc(var(--space-3) + 5px);
+    height: 2px;
+    border-radius: 1px;
+    background: linear-gradient(90deg, var(--contest-ticket) var(--route-done), rgba(255, 255, 255, 0.1) var(--route-done));
+}
+
+.contest-stage {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+    padding-top: var(--space-5);
+}
+
+.contest-stage:nth-child(2) {
+    align-items: center;
+    text-align: center;
+}
+
+.contest-stage:last-child {
+    align-items: flex-end;
+    text-align: right;
+}
+
+.contest-stage::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: var(--contest-ticket);
+    box-shadow: 0 0 0 3px var(--route-well);
+}
+
+.contest-stage:nth-child(2)::before {
+    left: calc(50% - 5px);
+}
+
+.contest-stage:last-child::before {
+    left: auto;
+    right: 0;
+}
+
+.contest-stage.is-now::before {
+    background: var(--route-well);
+    box-shadow: inset 0 0 0 2px var(--warn), 0 0 0 3px var(--route-well);
+}
+
+.contest-stage.is-paid::before {
+    background: var(--win);
+}
+
+.contest-stage.is-off::before {
+    background: var(--text-4);
+}
+
+.contest-stage-name {
+    font-size: var(--fs-md);
+    line-height: 18px;
+    color: var(--text);
+}
+
+.contest-stage-when {
+    font-size: var(--fs-sm);
+    line-height: 16px;
+    color: var(--text-3);
+    white-space: nowrap;
+}
+
+.contest-stage.is-now .contest-stage-when {
+    color: var(--warn-text);
+}
+
+.contest-stage.is-paid .contest-stage-when {
+    color: var(--win-text);
+}
+
+.contest-route + .contest-clock-text {
+    margin-top: var(--space-3);
+}
+
+/* ── Мои билеты: две цифры на одной линии шрифта, под ними шкала до следующего билета и кнопка к играм ── */
+.contest-me {
+    margin-top: var(--menu-card-gap);
+    padding: var(--menu-card-pad);
+}
+
+/*
+ * Подписи, цифры и пояснения двух колонок стоят строками одной сетки: цифры разного размера на одной базовой линии. Ряды и колонки заданы явно:
+ * у билетов бывает лишняя строка «из них N за друзей» сразу под числом, и подпись с местом тогда спускается на ряд ниже
+ */
+.contest-stats {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: baseline;
+    column-gap: var(--space-4);
+}
+
+.contest-stat {
+    display: contents;
+}
+
+.contest-stat > * {
+    grid-column: 1;
+}
+
+.contest-stat-label {
+    grid-row: 1;
+}
+
+.contest-stat-figure {
+    grid-row: 2;
+}
+
+.contest-stat-sub {
+    grid-row: 3;
+}
+
+.contest-stat-bonus + .contest-stat-sub {
+    grid-row: 4;
+}
+
+/* Билеты за друзей цветом билета: то же число, что в карточке приглашения */
+.contest-stat-bonus b {
+    font-weight: var(--fw-medium);
+    color: var(--contest-ticket);
+}
+
+.contest-stat-label {
+    font-size: var(--fs-md);
+    line-height: 16px;
+    color: var(--text-2);
+    white-space: nowrap;
+}
+
+/* Размер цифр от ширины экрана: на 320 рядом встают «12 345» билетов и «124 993,67», на 390 и шире ступени 32 и 24 */
+.contest-stat-figure {
+    display: flex;
+    align-items: center;
+    min-width: 0;
+    margin-top: var(--space-1);
+    font-size: clamp(26px, 8.4vw, var(--fs-3xl));
+    line-height: 40px;
+    font-weight: var(--fw-medium);
+    letter-spacing: -0.01em;
+    white-space: nowrap;
+    color: var(--text);
+}
+
+.contest-stat-figure .cur {
+    margin-left: 0.2em;
+    font-size: 0.8em;
+}
+
+.contest-stat-sub {
+    min-width: 0;
+    margin-top: 2px;
+    font-size: var(--fs-md);
+    line-height: 18px;
+    color: var(--text-3);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.contest-stat.is-end > * {
+    grid-column: 2;
+    justify-self: end;
+    justify-content: flex-end;
+    text-align: right;
+}
+
+.contest-stat.is-end .contest-stat-figure {
+    font-size: clamp(19px, 6.2vw, var(--fs-2xl));
+}
+
+.contest-stat.is-end .contest-stat-figure .cur {
+    margin-left: 0.22em;
+    font-size: 0.82em;
+}
+
+.contest-stat-value.is-zero,
+.contest-none {
+    color: var(--text-4);
+}
+
+/* «≈» перед призом, пока конкурс идёт: тише цифр, как копейки. Сумма меняется вместе с билетами всех */
+.contest-approx {
+    margin-right: 0.2em;
+    font-weight: var(--fw-regular);
+    color: var(--text-3);
+}
+
+.contest-cents {
+    color: var(--text-3);
+}
+
+/* Пятизначные билеты и шестизначный приз на узком экране: ступенью мельче, чтобы между ними оставался столбец в 16 px */
+@media (max-width: 374px) {
+    .contest-stats.is-tight .contest-stat-figure {
+        font-size: clamp(22px, 7vw, 26px);
+    }
+
+    .contest-stats.is-tight .contest-stat.is-end .contest-stat-figure {
+        font-size: clamp(16px, 5.4vw, 19px);
+    }
+}
+
+/*
+ * Приз выплачен: карточка как чек зачисления в банке. Зелёная галочка, сумма почти размером фонда, зелёный волосок по верхней кромке
+ * вместо белого. Зелёный здесь тот же смысл, что везде: деньги пришли игроку
+ */
+.contest-me.is-won::before {
+    background: linear-gradient(90deg, rgba(76, 195, 138, 0), rgba(76, 195, 138, 0.6) 50%, rgba(76, 195, 138, 0));
+}
+
+.contest-won-head {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    font-size: var(--fs-md);
+    line-height: 20px;
+    color: var(--text-2);
+}
+
+.contest-won-mark {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    background: var(--win-soft);
+    box-shadow: inset 0 0 0 1px var(--win-line);
+    color: var(--win);
+}
+
+.contest-won-mark svg {
+    width: 14px;
+    height: 14px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.8;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+.contest-won-sum {
+    display: flex;
+    align-items: center;
+    width: fit-content;
+    margin-top: var(--space-3);
+    font-size: clamp(32px, 10vw, 40px);
+    line-height: 44px;
+    font-weight: var(--fw-medium);
+    letter-spacing: -0.02em;
+    white-space: nowrap;
+    color: var(--win-text);
+}
+
+.contest-won-sum .contest-cents {
+    color: inherit;
+    opacity: 0.72;
+}
+
+.contest-won-sum .cur {
+    margin-left: 0.18em;
+    font-size: 0.78em;
+}
+
+.contest-won-sum.is-up {
+    animation: rise-in var(--dur-slow) var(--ease) backwards;
+}
+
+.contest-won-sub {
+    margin-top: var(--space-1);
+    font-size: var(--fs-md);
+    line-height: 18px;
+    color: var(--text-3);
+}
+
+.contest-progress.is-closed .contest-progress-foot + .contest-progress-foot {
+    margin-top: var(--space-2);
+}
+
+/* Шкала в колодце: сверху сколько осталось, под ней оборот и часть билета. Радиус 8: карточка 24 при отступе 16 */
+.contest-progress {
+    margin-top: var(--space-4);
+    padding: var(--space-3);
+    border-radius: var(--radius-small);
+    background: var(--glass-well);
+    box-shadow: var(--glass-shadow-well);
+}
+
+.contest-progress-next {
+    min-height: 20px;
+    font-size: var(--fs-base);
+    line-height: 20px;
+    color: var(--text);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.contest-progress-sum {
+    font-weight: var(--fw-medium);
+}
+
+.contest-progress-sum .cur {
+    margin-left: 0.12em;
+}
+
+.contest-track {
+    position: relative;
+    height: 8px;
+    margin-top: var(--space-3);
+    overflow: hidden;
+    border-radius: 4px;
+    background: rgba(255, 255, 255, 0.06);
+    box-shadow: inset 0 1px 1px rgba(0, 0, 0, 0.35);
+}
+
+/* Заливка едет сдвигом, а не шириной: скруглённый конец не сплющивается, а рост идёт на компоновщике */
+.contest-fill {
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    background: linear-gradient(90deg, var(--contest-ticket-deep), var(--contest-ticket));
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28);
+    transform: translateX(calc((var(--progress, 0) - 1) * 100%));
+}
+
+.contest-fill.is-moving {
+    animation: contest-fill var(--dur-slow) var(--ease) var(--dur-fast) backwards;
+}
+
+@keyframes contest-fill {
+    from { transform: translateX(calc((var(--from, 0) - 1) * 100%)); }
+}
+
+/* На узком экране при длинном обороте правило «билет за каждые 100» спускается на вторую строку, а не вылезает за колодец */
+.contest-progress-foot {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 2px var(--space-3);
+    margin-top: var(--space-2);
+    font-size: var(--fs-sm);
+    line-height: 16px;
+    color: var(--text-3);
+    white-space: nowrap;
+}
+
+.contest-progress-foot .cur {
+    margin-left: 0.15em;
+}
+
+/* Конкурс закрыт: шкалы нет, остаётся итог оборота одной строкой */
+.contest-progress.is-closed .contest-progress-foot {
+    align-items: center;
+    margin-top: 0;
+    font-size: var(--fs-md);
+    line-height: 20px;
+}
+
+.contest-progress-total {
+    display: flex;
+    align-items: center;
+    font-weight: var(--fw-medium);
+    color: var(--text);
+}
+
+/* Сколько сейчас добавит следующий билет: под шкалой мелко, на узком экране переносится, а не обрезается */
+.contest-progress-gain {
+    margin-top: var(--space-2);
+    padding-top: var(--space-2);
+    box-shadow: inset 0 1px 0 var(--glass-rim-low);
+    font-size: var(--fs-sm);
+    line-height: 16px;
+    color: var(--text-2);
+    text-wrap: pretty;
+}
+
+.contest-play,
+.contest-play-ghost {
+    margin-top: var(--space-4);
+}
+
+/*
+ * ── Приглашение, пока конкурс идёт: та же карточка стекла, что «Мои билеты», прямо под ней. Значок на клавише, как места в топе, числа как
+ * показатели панели ставки, ссылка в колодце, как поле суммы, со своей клавишей «Скопировать». Цвет билета только у значка и билета: это про билеты, а не реклама ──
+ */
+.contest-invite {
+    margin-top: var(--menu-card-gap);
+    padding: var(--menu-card-pad);
+}
+
+.contest-invite-head {
+    display: grid;
+    grid-template-columns: 40px minmax(0, 1fr);
+    column-gap: var(--space-3);
+    align-items: start;
+}
+
+.contest-invite-mark {
+    display: grid;
+    place-items: center;
+    width: 40px;
+    height: 40px;
+    border-radius: var(--radius-control);
+    background: var(--glass-key);
+    box-shadow: inset 0 1px 0 var(--glass-rim-soft), inset 0 0 0 1px var(--glass-rim-low);
+    color: var(--contest-ticket);
+}
+
+.contest-invite-mark svg,
+.contest-copy svg,
+.contest-share-icon {
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.75;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+.contest-invite-mark svg {
+    width: 20px;
+    height: 20px;
+}
+
+.contest-invite-title {
+    font-size: var(--fs-lg);
+    line-height: 24px;
+    font-weight: var(--fw-medium);
+    color: var(--text);
+}
+
+.contest-invite-note {
+    margin-top: 2px;
+    font-size: var(--fs-md);
+    line-height: 18px;
+    color: var(--text-2);
+    text-wrap: pretty;
+}
+
+/* Сколько сейчас даст билет за друга: строка цветом основного текста сразу под правилом, это главное после него */
+.contest-invite-worth {
+    margin-top: var(--space-2);
+    font-size: var(--fs-md);
+    line-height: 18px;
+    color: var(--text);
+    text-wrap: pretty;
+}
+
+/* Оценка в звёздах на сейчас, см. app._contestGain: «≈», число и знак одной строкой */
+.contest-gain {
+    font-weight: var(--fw-medium);
+    color: var(--text);
+    white-space: nowrap;
+}
+
+.contest-gain .cur {
+    margin-left: 0.12em;
+}
+
+/* Подпись над ссылкой вровень с её текстом в колодце */
+.contest-invite-label {
+    margin-top: var(--space-4);
+    padding-left: var(--space-3);
+    font-size: var(--fs-sm);
+    line-height: 16px;
+    color: var(--text-3);
+}
+
+.contest-invite-label + .contest-invite-link {
+    margin-top: var(--space-1);
+}
+
+/* Условия мелко под всем остальным: их нужно знать, но главное выше */
+.contest-invite-terms {
+    margin-top: var(--space-3);
+    font-size: var(--fs-sm);
+    line-height: 16px;
+    color: var(--text-3);
+    text-wrap: pretty;
+}
+
+/* Сколько друзей пришло и сколько билетов за них: подпись сверху, число под ней, между колонками волосок, как у показателей партии */
+.contest-invite-stats {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    margin-top: var(--space-4);
+}
+
+.contest-invite-stat {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+}
+
+.contest-invite-stat + .contest-invite-stat {
+    padding-left: var(--space-4);
+    box-shadow: inset 1px 0 0 var(--glass-rim-low);
+}
+
+.contest-invite-stat dt {
+    font-size: var(--fs-sm);
+    line-height: 16px;
+    color: var(--text-3);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.contest-invite-stat dd {
+    display: flex;
+    align-items: center;
+    width: fit-content;
+    font-size: var(--fs-xl);
+    line-height: 24px;
+    font-weight: var(--fw-medium);
+    color: var(--text);
+    white-space: nowrap;
+}
+
+.contest-invite-stat dd .cur {
+    margin-left: 0.22em;
+    font-size: 0.82em;
+}
+
+/* Друзья пришли, но ещё не набрали билет: ноль тише и знак без цвета, не выдают себя за начисленное */
+.contest-invite-stat dd.is-zero {
+    color: var(--text-4);
+}
+
+.contest-invite-stat dd.is-zero .cur {
+    filter: var(--mark-off);
+    opacity: 0.5;
+}
+
+/* Ссылка в колодце, как поле суммы в панели, с клавишей внутри. Радиус 12, как у кнопки под ней, клавиша 8 при отступе 4. Текст можно выделить рукой */
+.contest-invite-link {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    height: 48px;
+    margin-top: var(--space-4);
+    padding: var(--space-1) var(--space-1) var(--space-1) var(--space-3);
+    border-radius: var(--radius-control);
+    background: var(--glass-well);
+    box-shadow: var(--glass-shadow-well);
+}
+
+.contest-invite-url {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: var(--fs-md);
+    color: var(--text-2);
+    user-select: text;
+    -webkit-user-select: text;
+}
+
+.contest-copy {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    flex: none;
+    height: 40px;
+    padding: 0 var(--space-3);
+    border-radius: var(--radius-small);
+    background: var(--glass-key);
+    box-shadow: inset 0 1px 0 var(--glass-rim-soft), inset 0 0 0 1px var(--glass-rim-low), 0 1px 2px rgba(0, 0, 0, 0.4);
+    font-size: var(--fs-md);
+    font-weight: var(--fw-medium);
+    color: var(--glass-ink);
+    white-space: nowrap;
+    touch-action: manipulation;
+    transition: transform var(--key-up) var(--ease);
+}
+
+/* Цель нажатия 48 при клавише 40 */
+.contest-copy::after {
+    content: '';
+    position: absolute;
+    inset: -4px;
+}
+
+.contest-copy:active {
+    background: var(--glass-key-down);
+    transform: scale(var(--key-press));
+    transition-duration: var(--key-down);
+}
+
+.contest-copy svg {
+    width: 16px;
+    height: 16px;
+}
+
+/* Скопировано: галочка на месте значка и слово той же длины, клавиша не меняет ширину */
+.contest-copy-done,
+.contest-copy.is-done .contest-copy-icon {
+    display: none;
+}
+
+.contest-copy.is-done .contest-copy-done {
+    display: block;
+    animation: contest-copied var(--dur) var(--ease);
+}
+
+@keyframes contest-copied {
+    from { opacity: 0; transform: scale(0.6); }
+}
+
+/* «Поделиться» клавишей стекла, а не белой кнопкой: главное действие экрана остаётся «К играм» выше, две белые подряд спорили бы. Высота со ссылкой */
+.contest-share {
+    width: 100%;
+    height: 48px;
+    margin-top: var(--space-2);
+}
+
+.contest-share-icon {
+    width: 18px;
+    height: 18px;
+    color: var(--contest-ticket);
+}
+
+/* ── Топ 10: строки по 56, место, имя и полоса билетов относительно лидера, справа приз и билеты. Моя строка на плашке выбора ── */
+.contest-board {
+    margin-top: var(--menu-section-gap);
+}
+
+.section-meta {
+    flex-shrink: 0;
+    font-size: var(--fs-md);
+    line-height: var(--space-5);
+    color: var(--text-3);
+    white-space: nowrap;
+}
+
+.contest-top {
+    padding: var(--space-2);
+}
+
+/* Строки делят колонки одной сетки: самый длинный приз задаёт правую колонку всем, и полосы билетов одной длины. Без subgrid у каждой строки своя */
+.contest-rows {
+    display: grid;
+    grid-template-columns: 32px minmax(0, 1fr) auto;
+    column-gap: var(--space-3);
+    list-style: none;
+}
+
+.contest-row {
+    grid-column: 1 / -1;
+    display: grid;
+    grid-template-columns: 32px minmax(0, 1fr) auto;
+    grid-template-columns: subgrid;
+    grid-template-rows: 20px 16px;
+    column-gap: var(--space-3);
+    row-gap: var(--space-1);
+    align-content: center;
+    height: 56px;
+    padding: 0 var(--space-2);
+    border-radius: calc(var(--radius-panel) - 1px - var(--space-2));
+}
+
+.contest-place {
+    grid-row: 1 / 3;
+    align-self: center;
+    display: grid;
+    place-items: center;
+    width: 32px;
+    height: 32px;
+    border-radius: 10px;
+    font-size: var(--fs-md);
+    font-weight: var(--fw-medium);
+    color: var(--text-3);
+}
+
+.contest-place.is-long {
+    font-size: var(--fs-xs);
+}
+
+/* Первые три места на клавише стекла, остальные просто цифрой */
+.contest-row.is-podium .contest-place {
+    background: var(--glass-key);
+    box-shadow: inset 0 1px 0 var(--glass-rim-soft), inset 0 0 0 1px var(--glass-rim-low);
+    color: var(--text);
+}
+
+.contest-name {
+    display: flex;
+    align-items: baseline;
+    gap: var(--space-2);
+    min-width: 0;
+    font-size: var(--fs-base);
+    line-height: 20px;
+    color: var(--text);
+}
+
+.contest-name-text {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.contest-you {
+    flex: none;
+    font-size: var(--fs-sm);
+    color: var(--contest-ticket);
+}
+
+.contest-row-prize {
+    justify-self: end;
+    display: flex;
+    align-items: center;
+    font-size: var(--fs-base);
+    line-height: 20px;
+    font-weight: var(--fw-medium);
+    color: var(--text);
+    white-space: nowrap;
+}
+
+.contest-row-prize .cur {
+    margin-left: var(--space-1);
+}
+
+.contest-bar {
+    align-self: center;
+    height: 6px;
+    margin-right: var(--space-4);
+    overflow: hidden;
+    border-radius: 3px;
+    background: rgba(255, 255, 255, 0.06);
+}
+
+.contest-bar-fill {
+    display: block;
+    width: calc(var(--share, 0) * 100%);
+    height: 100%;
+    border-radius: inherit;
+    background: rgba(255, 255, 255, 0.22);
+}
+
+/*
+ * Лидеры читаются размером и светом, а не медалями: первые три строки выше, приз ступенью крупнее, полоса светлее.
+ * Цвет билета остаётся только у моей строки: один акцент на список
+ */
+.contest-row.is-podium {
+    grid-template-rows: 24px 16px;
+    height: 64px;
+}
+
+.contest-row.is-podium .contest-row-prize {
+    font-size: var(--fs-lg);
+    line-height: 24px;
+}
+
+.contest-row.is-podium .contest-bar-fill {
+    background: rgba(255, 255, 255, 0.6);
+}
+
+.contest-row-tickets {
+    justify-self: end;
+    display: flex;
+    align-items: center;
+    font-size: var(--fs-sm);
+    line-height: 16px;
+    color: var(--text-3);
+    white-space: nowrap;
+}
+
+.contest-row-tickets .cur {
+    margin-left: 3px;
+}
+
+.contest-row.is-me {
+    background: var(--glass-key);
+    box-shadow: inset 0 1px 0 var(--glass-rim-soft), inset 0 0 0 1px var(--glass-rim-low);
+}
+
+.contest-row.is-me .contest-bar-fill {
+    background: linear-gradient(90deg, var(--contest-ticket-deep), var(--contest-ticket));
+}
+
+.contest-row.is-me .contest-place {
+    background: none;
+    box-shadow: none;
+    color: var(--text);
+}
+
+/* Между десяткой и моей строкой три тихие точки: места идут не подряд */
+.contest-rows-gap {
+    grid-column: 1 / -1;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    gap: var(--space-1);
+    height: var(--space-4);
+}
+
+.contest-rows-gap span {
+    width: 3px;
+    height: 3px;
+    border-radius: 50%;
+    background: var(--text-4);
+}
+
+/* Под топом сноской через волосок: приз не только у десятки. Отступы как у строк, текст от линии номеров мест */
+.contest-top-note {
+    margin-top: var(--space-1);
+    padding: var(--space-3) var(--space-2) var(--space-1);
+    box-shadow: inset 0 1px 0 var(--glass-rim-low);
+    font-size: var(--fs-md);
+    line-height: 18px;
+    color: var(--text-3);
+    text-wrap: pretty;
+}
+
+.contest-empty {
+    padding: var(--space-3) var(--space-2) var(--space-1);
+}
+
+.contest-empty-title {
+    font-size: var(--fs-base);
+    line-height: 20px;
+    font-weight: var(--fw-medium);
+    color: var(--text);
+}
+
+.contest-empty-text {
+    margin-top: 2px;
+    font-size: var(--fs-md);
+    line-height: 18px;
+    color: var(--text-2);
+}
+
+.contest-ghosts {
+    -webkit-mask-image: linear-gradient(180deg, rgba(0, 0, 0, 0.7), rgba(0, 0, 0, 0));
+    mask-image: linear-gradient(180deg, rgba(0, 0, 0, 0.7), rgba(0, 0, 0, 0));
+}
+
+/* ── Каркас: те же блоки и высоты, полоски на месте цифр, без мерцания ── */
+.contest-fund.is-ghost,
+.contest-note.is-ghost {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: center;
+    gap: 10px;
+}
+
+/* Три строки правила, как у готовой шапки на обычном телефоне: карточки ниже не съезжают, когда приходят данные */
+.contest-note.is-ghost {
+    height: calc(3em + 18px);
+}
+
+.skeleton-bar.is-fund {
+    width: 80%;
+    height: 0.66em;
+    border-radius: var(--radius-small);
+}
+
+.skeleton-bar.is-line {
+    width: 100%;
+}
+
+.skeleton-bar.is-short {
+    width: 56%;
+}
+
+.skeleton-bar.is-date {
+    width: 96px;
+}
+
+.contest-cell.is-ghost {
+    align-items: center;
+    padding-top: 0;
+}
+
+.contest-cell.is-ghost .skeleton-bar {
+    width: 48px;
+    height: 12px;
+}
+
+.contest-me.is-ghost .contest-stat-figure,
+.contest-me.is-ghost .contest-stat-sub {
+    height: 40px;
+    align-self: center;
+}
+
+.contest-me.is-ghost .contest-stat-sub {
+    display: flex;
+    align-items: center;
+    height: 18px;
+}
+
+.contest-me.is-ghost .contest-stat.is-end > * {
+    align-self: center;
+}
+
+.skeleton-bar.is-tickets {
+    width: 64px;
+    height: var(--space-6);
+    border-radius: var(--radius-small);
+}
+
+.skeleton-bar.is-prize {
+    width: 96px;
+    height: 20px;
+    border-radius: 6px;
+}
+
+.skeleton-bar.is-sub {
+    width: 84px;
+}
+
+.skeleton-bar.is-next {
+    width: 176px;
+    margin-top: 6px;
+}
+
+.contest-me.is-ghost .contest-progress-foot {
+    align-items: center;
+    min-height: 16px;
+}
+
+.contest-me.is-ghost .contest-progress-foot .skeleton-bar.is-short {
+    width: 64px;
+}
+
+.contest-row.is-ghost .contest-place {
+    background: rgba(255, 255, 255, 0.035);
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.03);
+}
+
+.contest-row .skeleton-bar {
+    align-self: center;
+}
+
+.contest-row .skeleton-bar.is-name {
+    width: 96px;
+}
+
+.contest-row .skeleton-bar.is-prize {
+    justify-self: end;
+    width: 72px;
+    height: var(--space-2);
+    border-radius: var(--space-1);
+}
+
+.contest-row .skeleton-bar.is-tickets {
+    justify-self: end;
+    width: 40px;
+    height: var(--space-2);
+    border-radius: var(--space-1);
+}
+
+/* Отказ без данных: карточка посередине свободного места над капсулой, утка и фонд скрыты */
+.contest-view[data-state="error"] {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    min-height: 100%;
+}
+
+.contest-view[data-state="error"] .contest-head {
+    display: none;
+}
+
+/* Билет рядом с цифрами: тот же размер, что у знаков валют. --mark и --mark-deep красят его силуэт на цветной заливке, как у .cur */
+.cur-ticket {
+    --mark: #ffd84a;
+    --mark-deep: #8a4700;
+}
+
+/* ── До старта: правила тремя шагами в той же карточке, что топ, номера на клавишах мест ── */
+.contest-how {
+    margin-top: var(--menu-section-gap);
+}
+
+.contest-steps {
+    list-style: none;
+}
+
+.contest-step {
+    display: grid;
+    grid-template-columns: 32px minmax(0, 1fr);
+    grid-template-rows: auto auto;
+    column-gap: var(--space-3);
+    row-gap: 2px;
+    align-content: center;
+    min-height: 64px;
+    padding: var(--space-3) var(--space-2);
+}
+
+.contest-step .contest-place {
+    background: var(--glass-key);
+    box-shadow: inset 0 1px 0 var(--glass-rim-soft), inset 0 0 0 1px var(--glass-rim-low);
+    color: var(--text);
+}
+
+.contest-step-title {
+    font-size: var(--fs-base);
+    line-height: 20px;
+    color: var(--text);
+}
+
+.contest-step-title .cur {
+    margin-inline: 0.12em;
+}
+
+.contest-step-text {
+    font-size: var(--fs-md);
+    line-height: 18px;
+    color: var(--text-3);
+    text-wrap: pretty;
+}
+
+/* Данные пришли на место каркаса: проявляются. Своих билетов стало больше: цифра поднимается на место, шкала доезжает от прежнего значения */
+.contest-view .is-fresh {
+    animation: fade-in var(--dur) var(--ease) backwards;
+}
+
+.contest-stat-value.is-up {
+    display: inline-block;
+    animation: rise-in var(--dur-slow) var(--ease) backwards;
+}
+
+/* Друг принёс билет: то же движение у строки под числом и у числа в карточке приглашения */
+.contest-stat-bonus.is-up b,
+.contest-invite-stat dd.is-up {
+    display: inline-flex;
+    animation: rise-in var(--dur-slow) var(--ease) var(--dur-fast) backwards;
+}
+
+html.perf-low .contest-view .is-fresh,
+html.perf-low .contest-stat-value.is-up,
+html.perf-low .contest-stat-bonus.is-up b,
+html.perf-low .contest-invite-stat dd.is-up,
+html.perf-low .contest-copy.is-done .contest-copy-done,
+html.perf-low .contest-won-sum.is-up,
+html.perf-low .contest-fill.is-moving {
+    animation: none;
+}
+
+html.perf-low .contest-art {
+    filter: none;
+}
+
+html.perf-low .contest-copy {
+    transition: none;
+}
+
+/* Узкие экраны: ряды плотнее, сумма и имя делят место без переноса */
+@media (max-width: 340px) {
+    .contest-rows,
+    .contest-row {
+        column-gap: var(--space-2);
+    }
+
+    .contest-row {
+        padding: 0 var(--space-1);
+    }
+
+    .contest-bar {
+        margin-right: var(--space-2);
+    }
+
+    .contest-cell-value {
+        font-size: var(--fs-xl);
+    }
+}
+
+/* Наведение есть только с мышью: на касании оно залипало бы после нажатия */
+@media (hover: hover) and (pointer: fine) {
+    .game-card[data-game]:hover::after,
+    .game-list-card[data-game]:hover::after {
+        opacity: 0.6;
+    }
+
+    .section-link:hover {
+        color: var(--text);
+    }
+
+    .game-header-back:hover {
+        background: var(--surface-2);
+        color: var(--text);
+    }
+
+    .btn-secondary:hover:not(:active),
+    .contest-copy:hover:not(:active) {
+        background: var(--glass-sheen), var(--glass-key);
+    }
+
+    .chip:hover:not(:disabled):not(.active):not(:active)::before {
+        background: var(--glass-rim-low);
+        box-shadow: none;
+        opacity: 1;
+    }
+
+    .tab-item:hover > * {
+        opacity: 1;
+    }
+
+    .balance-seg:not(.locked):hover .cur {
+        filter: none;
+    }
+
+    .balance-seg:not(.locked):hover .game-header-balance-amount {
+        opacity: 1;
+    }
+
+    .btn-main:hover:not(:disabled) {
+        --btn-fill: linear-gradient(180deg, #fff 0%, #f1f1f1 100%);
+    }
+
+    .btn-main.cashout-btn:hover:not(:disabled) {
+        --btn-fill: linear-gradient(180deg, #57c593 0%, #4bb383 100%);
+    }
+}
+
+/* =============================================
+   Переходы между экранами
+   Новый экран встаёт на место в тот же кадр, в который старый начинает гаснуть: пустых кадров нет.
+   Старый гаснет быстрее, чем проявляется новый, поэтому текст не двоится, а сдвиг заканчивается вместе
+   с ходом плашки в капсуле. Только по горизонтали и без масштаба: игры меряют свои поля уже на ходу.
+   Шапка движется теми же кривой и временем, только короче. Без движения экран меняется за один кадр, см. _motionBetween
+   ============================================= */
+
+/* Переменные нужны только тому элементу, который движется. Без наследования начало и конец перехода не пересчитывают стили всех элементов экрана */
+@property --motion-way {
+    syntax: '*';
+    inherits: false;
+}
+
+@property --motion-shift {
+    syntax: '*';
+    inherits: false;
+}
+
+[data-motion='forward'] :is(.view-entering, .view-leaving, .header-entering),
+.header-ghost[data-motion='forward'] {
+    --motion-way: 1;
+}
+
+[data-motion='back'] :is(.view-entering, .view-leaving, .header-entering),
+.header-ghost[data-motion='back'] {
+    --motion-way: -1;
+}
+
+.view-entering,
+.header-entering {
+    animation:
+        motion-fade-in var(--dur) var(--ease) backwards,
+        motion-move-in var(--dur-slow) var(--ease) backwards;
+}
+
+.view-leaving,
+.header-ghost {
+    animation: motion-out var(--dur-fast) var(--ease) forwards;
+}
+
+.header-ghost {
+    pointer-events: none;
+}
+
+/*
+ * Экран в переходе не ловит нажатия: он накрыт самим собой. pointer-events наследуется и пересчитал бы стили всех его элементов. Свой слой ничего не рисует,
+ * а без него накрытие вливается в слой последнего элемента экрана и растягивает его на весь экран. Вторая половина двойного нажатия по карточке не попадёт в кнопку ставки, которая встала под палец.
+ */
+.view-leaving::after,
+.game-root.view-entering::after {
+    content: '';
+    position: absolute;
+    z-index: 9999;
+    inset: 0;
+    will-change: transform;
+}
+
+.view-entering,
+.view-leaving {
+    will-change: transform, opacity;
+}
+
+/*
+ * z-index: Главная и Игры хранятся в контейнере в порядке создания, а новый экран всегда над уходящим. Отрицательный у уходящего не годится: поверх него рисуется и сам контейнер,
+ * и он вместе с шапкой уходит в отдельный слой во весь экран
+ */
+.view-entering {
+    --motion-shift: calc(var(--motion-way) * 20px);
+    position: relative;
+    z-index: 1;
+}
+
+.view-leaving {
+    --motion-shift: calc(var(--motion-way) * -10px);
+    position: absolute;
+    z-index: 0;
+    top: 0;
+    left: 0;
+    right: 0;
+    overflow: hidden;
+}
+
+.header-entering {
+    --motion-shift: calc(var(--motion-way) * 8px);
+}
+
+/* «Назад» стоит на своём месте и только проявляется */
+.game-header-back.header-entering {
+    --motion-shift: 0px;
+}
+
+/* Копия шапки в прежнем состоянии: классы и data-screen у неё старые, поэтому раскладка та же. Подложка и кошелёк у настоящей */
+.game-header.header-ghost {
+    --motion-shift: calc(var(--motion-way) * -4px);
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    background: none;
+}
+
+.game-header.header-ghost::after {
+    content: none;
+}
+
+.header-ghost .game-header-balance {
+    visibility: hidden;
+}
+
+/* Поле Краша в материале карточки главной. Здесь, а не в crash.css: каркас стоит до его загрузки и не должен менять вид при входе */
+.crash-game-wrapper .game-field {
+    background: var(--menu-card);
+    border-color: transparent;
+    box-shadow: var(--menu-card-shadow);
+}
+
+/* Поле Шарика: стена темнее панели, свет сверху, волосок тот же. Здесь по той же причине, что у Краша */
+.balloon-game-wrapper .game-field {
+    background:
+        radial-gradient(120% 44% at 50% 0%, rgba(255, 255, 255, 0.05), rgba(255, 255, 255, 0) 72%) padding-box,
+        linear-gradient(180deg, #131313 0%, #0d0d0d 56%, #090909 100%) padding-box,
+        var(--glass-edge) border-box;
+    border-color: transparent;
+    box-shadow: var(--menu-card-shadow);
+}
+
+/*
+ * Поле Шайбы квадратное: сторона это меньшее из ширины и высоты свободного места, остаток делится поровну над полем и под ним.
+ * Каркас стоит так же, поэтому правило здесь, как у Краша. Где единиц контейнера нет, каркас остаётся обычным, а сторону ставит puck.js
+ */
+@supports (width: 1cqw) {
+    .puck-game-wrapper .game-body {
+        container-type: size;
+    }
+
+    .puck-game-wrapper .game-body > .game-field-fill {
+        flex: none;
+        width: max(200px, min(100cqw, 100cqh));
+        height: max(200px, min(100cqw, 100cqh));
+        min-height: 0;
+        margin: auto;
+    }
+}
+
+/*
+ * Материал поля Шайбы: тёмная карточка, волосок тот же, что у панели, в ней каток. Борт и светлый лёд рисует сцена на холсте во всё поле карточки,
+ * puck-ice.js. Под холстом лежит ровная подложка тех же тонов, ::before: её показывает каркас загрузки, поэтому вход в игру идёт без вспышки
+ * от тёмного к светлому, и она же остаётся, если холст не поднялся. Тона сняты с готового льда, см. шапку puck-ice.js, ширина борта как в PuckScene._fit:
+ * 2,2% стороны холста, от 5 до 10
+ */
+.puck-game-wrapper .game-field {
+    --puck-rim: 8px;
+    background:
+        radial-gradient(120% 44% at 50% 0%, rgba(255, 255, 255, 0.05), rgba(255, 255, 255, 0) 72%) padding-box,
+        linear-gradient(180deg, #131313 0%, #0d0d0d 56%, #090909 100%) padding-box,
+        var(--glass-edge) border-box;
+    border-color: transparent;
+    box-shadow: var(--menu-card-shadow);
+}
+
+@supports (width: 1cqw) {
+    .puck-game-wrapper .game-field {
+        --puck-rim: clamp(5px, (max(200px, min(100cqw, 100cqh)) - 26px) * 0.022, 10px);
+    }
+}
+
+.puck-game-wrapper .game-field::before {
+    content: '';
+    position: absolute;
+    inset: calc(var(--space-3) + var(--puck-rim));
+    border-radius: max(3px, calc(var(--radius-control) - var(--puck-rim)));
+    background: radial-gradient(80% 80% at 50% 36%, #dde7ee 5%, #d0dde6 39%, #c0d0dd 100%);
+    box-shadow: 0 0 0 var(--puck-rim) #222830, inset 0 0 6px rgba(16, 32, 48, 0.3);
+    pointer-events: none;
+}
+
+/*
+ * Поле Рыбалки: тёмная карточка с тем же волоском, что у панели, сцена занимает её целиком, до кромки, см. fishing.css. Здесь по той же причине,
+ * что у Краша: каркас стоит до загрузки файлов игры. Когда у воды появятся свои тона, подложку под них класть сюда же, как лёд Шайбы
+ */
+.fishing-game-wrapper .game-field {
+    background:
+        radial-gradient(120% 44% at 50% 0%, rgba(255, 255, 255, 0.05), rgba(255, 255, 255, 0) 72%) padding-box,
+        linear-gradient(180deg, #131313 0%, #0d0d0d 56%, #090909 100%) padding-box,
+        var(--glass-edge) border-box;
+    border-color: transparent;
+    box-shadow: var(--menu-card-shadow);
+}
+
+/* Первый вход в игру: каркас гаснет поверх готового экрана, см. _renderGame. Выше панели под полем: иначе её кнопки появляются рывком, пока поле ещё гаснет */
+.game-skeleton-leaving {
+    --motion-shift: 0px;
+    position: absolute;
+    inset: 0;
+    z-index: 6;
+    pointer-events: none;
+    animation: motion-out var(--dur) var(--ease) forwards;
+}
+
+/* Башня готовит холст: каркас стоит на месте, настоящий экран под ним уже разложен, но не виден, см. sceneWait в tower.js */
+.game-skeleton-held {
+    position: absolute;
+    inset: 0;
+    z-index: 6;
+}
+
+.game-root.is-held > .game-screen:not(.game-skeleton-held) {
+    visibility: hidden;
+}
+
+/*
+ * Главная и Игры, пока не на экране, см. _retireView: без высоты, прокрутки контейнеру не добавляют, обрез не даёт им рисоваться и ловить нажатия.
+ * content-visibility тут вреден: возврат пересчитывал бы стили всего экрана
+ */
+.view-kept {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 0;
+    padding-top: 0;
+    padding-bottom: 0;
+    overflow: hidden;
+}
+
+/* Скрытая главная не тратит кадры: точка полёта Краша мигает бесконечно, а карточка спит в том состоянии, в котором её оставили.
+   Только этот элемент, а не весь экран: смена класса не пересчитывает стили всех его элементов */
+.view-kept .crash-hero[data-state] .crash-hero-dot {
+    animation: none;
+}
+
+/* Невидимая отрисовка Башни, см. _warmTowerView. Не ноль: полностью прозрачное браузер не растрирует */
+.view-warmup {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    z-index: -1;
+    opacity: 0.001;
+    will-change: opacity;
+    pointer-events: none;
+}
+
+/* Только рисунки, один поверх другого: важно, чтобы они попали в растр экрана, а не где они лежат */
+.view-warmup-art {
+    height: 100%;
+    overflow: hidden;
+}
+
+.view-warmup-art img {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: auto;
+}
+
+@keyframes motion-fade-in {
+    from { opacity: 0; }
+}
+
+@keyframes motion-move-in {
+    from { transform: translate3d(var(--motion-shift), 0, 0); }
+}
+
+@keyframes motion-out {
+    to { opacity: 0; transform: translate3d(var(--motion-shift), 0, 0); }
+}
+
+/* =============================================
+   Пополнение звёздами: окно от плюса в шапке, см. openDeposit в app.js.
+   Карточка того же стекла и на том же месте, что панель ставки, и из тех же деталей: дисплей суммы,
+   быстрые суммы, белая кнопка. Оплата идёт окном Telegram поверх приложения, здесь только сумма, ход оплаты и итог.
+   Шапка с кошельком остаётся над затемнением: в ней видно, как приходят звёзды
+   ============================================= */
+
+.deposit-layer {
+    position: fixed;
+    inset: 0;
+    z-index: 101;
+    display: flex;
+    align-items: flex-end;
+}
+
+#app.has-deposit .game-header {
+    z-index: 102;
+}
+
+.deposit-scrim {
+    position: absolute;
+    inset: 0;
+    background: var(--scrim);
+    animation: fade-in var(--dur) var(--ease) both;
+}
+
+.deposit-sheet {
+    position: relative;
+    width: calc(100% - 2 * var(--page-x));
+    max-width: calc(var(--content-max) - 2 * var(--page-x));
+    max-height: calc(100% - var(--safe-top) - var(--header-h) - var(--space-2) - 6px - var(--safe-bottom));
+    margin: 0 auto calc(6px + var(--safe-bottom));
+    display: flex;
+    flex-direction: column;
+    gap: var(--console-gap);
+    padding: var(--console-pad-y) var(--console-pad);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: none;
+    border: var(--console-rim) solid transparent;
+    border-radius: var(--radius-panel);
+    background: var(--glass-body) padding-box, var(--glass-edge) border-box;
+    box-shadow: 0 0 0 1px var(--glass-outline), var(--shadow-float);
+    outline: none;
+    animation: deposit-in var(--dur-slow) var(--ease) both;
+}
+
+.deposit-sheet::-webkit-scrollbar {
+    display: none;
+}
+
+/* Стекло ловит свет верхним краем, как у панели */
+.deposit-sheet::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: var(--radius-panel);
+    right: var(--radius-panel);
+    height: 1px;
+    background: linear-gradient(90deg, rgba(255, 255, 255, 0), var(--glass-glint) 50%, rgba(255, 255, 255, 0));
+    pointer-events: none;
+}
+
+/* Уход: то же время стоит в DEPOSIT.OUT_MS */
+.deposit-layer.is-closing {
+    pointer-events: none;
+}
+
+.deposit-layer.is-closing .deposit-scrim {
+    animation: deposit-fade 200ms var(--ease) both;
+}
+
+.deposit-layer.is-closing .deposit-sheet {
+    animation: deposit-out 200ms var(--ease) both;
+}
+
+@keyframes deposit-in {
+    from { opacity: 0; transform: translateY(24px); }
+}
+
+@keyframes deposit-out {
+    to { opacity: 0; transform: translateY(16px); }
+}
+
+@keyframes deposit-fade {
+    to { opacity: 0; }
+}
+
+.deposit-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+    min-height: 32px;
+}
+
+.deposit-title {
+    min-width: 0;
+    padding-left: var(--panel-inset);
+    font-size: var(--fs-lg);
+    line-height: 22px;
+    font-weight: var(--fw-medium);
+    color: var(--glass-ink);
+}
+
+/* Закрыть: клавиша стекла 32, цель нажатия 44 */
+.deposit-close {
+    position: relative;
+    flex: none;
+    width: 32px;
+    height: 32px;
+    display: grid;
+    place-items: center;
+    border-radius: calc(var(--radius-control) - 2px);
+    background: var(--glass-key);
+    box-shadow: var(--glass-shadow-key);
+    color: var(--glass-ink-2);
+    touch-action: manipulation;
+    transition: transform var(--key-up) var(--ease);
+}
+
+.deposit-close::after {
+    content: '';
+    position: absolute;
+    inset: -6px;
+}
+
+.deposit-close svg,
+.deposit-done-mark svg {
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.75;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+.deposit-close svg {
+    width: 18px;
+    height: 18px;
+}
+
+.deposit-close:active {
+    background: var(--glass-key-down);
+    transform: scale(var(--key-press));
+    transition-duration: var(--key-down);
+}
+
+/* Дисплей суммы без ½ и 2×: подсказка об ошибке во всю ширину */
+.deposit-amount {
+    padding-right: 0;
+}
+
+.deposit-amount .amount-hint {
+    right: var(--panel-inset);
+}
+
+/* Итог: галочка цвета валюты, надпись и сумма крупно, как фонд конкурса. Форма на это время уходит */
+.deposit-sheet[data-state="done"] .deposit-part {
+    display: none;
+}
+
+.deposit-done {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+    padding: var(--space-4) 0 var(--space-5);
+    text-align: center;
+    animation: rise-in var(--dur-slow) var(--ease) both;
+}
+
+.deposit-done-mark {
+    display: grid;
+    place-items: center;
+    width: 48px;
+    height: 48px;
+    margin-bottom: var(--space-3);
+    border-radius: 50%;
+    background: var(--accent-soft);
+    box-shadow: inset 0 0 0 1px var(--accent-line);
+    color: var(--accent);
+}
+
+.deposit-done-mark svg {
+    width: 24px;
+    height: 24px;
+    stroke-width: 2.25;
+}
+
+.deposit-done-title {
+    font-size: var(--fs-md);
+    line-height: 18px;
+    color: var(--glass-ink-2);
+}
+
+.deposit-done-sum {
+    display: flex;
+    align-items: center;
+    gap: 0.16em;
+    font-size: var(--fs-3xl);
+    line-height: 40px;
+    font-weight: var(--fw-medium);
+    letter-spacing: -0.01em;
+    color: var(--glass-ink);
+    white-space: nowrap;
+}
+
+.deposit-done-sum .cur {
+    font-size: 0.8em;
+}
+
+/*
+ * Строка под кнопкой только про оплату: как она прошла и что окно ждёт зачисления. Точка
+ * стоит в строке перед первым словом: перенесённый по центру текст не отрывает её к краю
+ */
+.deposit-note {
+    display: grid;
+    grid-template-rows: 1fr;
+    padding: 0 var(--space-2) 2px;
+    font-size: var(--fs-sm);
+    line-height: 16px;
+    color: var(--glass-ink-3);
+    text-align: center;
+    text-wrap: balance;
+    transition: grid-template-rows var(--dur-slow) var(--ease), margin-top var(--dur-slow) var(--ease), padding-bottom var(--dur-slow) var(--ease), opacity var(--dur) var(--ease);
+}
+
+.deposit-note-line {
+    min-height: 0;
+    overflow: hidden;
+}
+
+/*
+ * В покое строки нет вместе с отступом над ней: окно кончается кнопкой. С оплатой она разворачивается, и окно плавно
+ * растёт вверх, а не прыгает. Видимость сходит в конце сворачивания: до него строка гаснет на глазах
+ */
+.deposit-note.is-empty {
+    grid-template-rows: 0fr;
+    margin-top: calc(-1 * var(--console-gap));
+    padding-bottom: 0;
+    opacity: 0;
+    visibility: hidden;
+    transition: grid-template-rows var(--dur-slow) var(--ease), margin-top var(--dur-slow) var(--ease), padding-bottom var(--dur-slow) var(--ease), opacity var(--dur) var(--ease), visibility 0s linear var(--dur-slow);
+}
+
+.deposit-note-dot {
+    display: none;
+    width: 6px;
+    height: 6px;
+    margin: 0 6px 2px 0;
+    vertical-align: middle;
+    border-radius: 50%;
+    background: var(--accent);
+}
+
+.deposit-note.is-waiting {
+    color: var(--glass-ink-2);
+}
+
+/* Точка стоит, не мигает: ожидание называет текст */
+.deposit-note.is-waiting .deposit-note-dot,
+.deposit-note.is-prompt .deposit-note-dot {
+    display: inline-block;
+}
+
+/*
+ * После оплаты строка говорит, что звёзды уже идут: окно оплаты закрылось, а баланс ещё прежний. Светлее обычной и на
+ * каждую оплату проявляется заново, один раз: класс снимается через DEPOSIT.NOTE_IN_MS
+ */
+.deposit-note.is-prompt {
+    color: var(--glass-ink);
+}
+
+.deposit-note-text {
+    white-space: pre-line;
+}
+
+.deposit-note.is-fresh {
+    animation: deposit-note-in var(--dur-slow) var(--ease);
+}
+
+@keyframes deposit-note-in {
+    from { opacity: 0; transform: translateY(4px); }
+}
+
+/* Оплата прошла: клавиша остаётся светлой, на ней галочка и слово, как «Ставка принята» в Краше. Повтор не принимается, пока они не сойдут */
+.deposit-go.is-sent {
+    cursor: default;
+}
+
+.deposit-check {
+    flex: none;
+    width: var(--space-4);
+    height: var(--space-4);
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    animation: deposit-check-in var(--dur) var(--ease) both;
+}
+
+@keyframes deposit-check-in {
+    from { opacity: 0; transform: scale(0.6); }
+}
+
+@media (hover: hover) and (pointer: fine) {
+    .deposit-close:hover:not(:active) {
+        background: var(--glass-sheen), var(--glass-key);
+    }
+}
+
+/* Низкий экран: окно ужимается тем же шагом, что панель ставки */
+@media (max-height: 640px) {
+    .deposit-sheet {
+        --control-h: 44px;
+        --control-h-sm: 32px;
+        --button-h: 48px;
+        --console-pad: 8px;
+        --console-pad-y: 8px;
+        --console-gap: 6px;
+        max-height: calc(100% - var(--safe-top) - var(--header-h) - var(--space-1) - var(--space-1) - var(--safe-bottom));
+        margin-bottom: calc(var(--space-1) + var(--safe-bottom));
+    }
+
+    .deposit-done {
+        padding: var(--space-2) 0 var(--space-3);
+    }
+}
+
+html.perf-low .deposit-sheet,
+html.perf-low .deposit-scrim,
+html.perf-low .deposit-done,
+html.perf-low .deposit-note,
+html.perf-low .deposit-note-dot,
+html.perf-low .deposit-check {
+    animation: none !important;
+}
+
+html.perf-low .deposit-note,
+html.perf-low .deposit-close,
+html.perf-low .balance-add {
+    transition: none;
+}
+
+/* =============================================
+   Полосы прокрутки (Telegram Desktop): тонкие и тёмные
+   ============================================= */
+
+::-webkit-scrollbar {
+    width: 4px;
+    height: 4px;
+}
+
+::-webkit-scrollbar-track {
+    background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+    background: var(--line-strong);
+    border-radius: 2px;
+}
+
+/* =============================================
+   Меньше движения по настройке системы
+   ============================================= */
+
+@media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+    }
+}

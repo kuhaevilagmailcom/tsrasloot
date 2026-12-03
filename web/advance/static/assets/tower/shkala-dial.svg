@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 56">
+  <defs>
+    <linearGradient id="brass" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#5d3d10"/>
+      <stop offset=".12" stop-color="#d9a64f"/>
+      <stop offset=".24" stop-color="#fff0c0"/>
+      <stop offset=".38" stop-color="#b98536"/>
+      <stop offset=".56" stop-color="#8f6222"/>
+      <stop offset=".74" stop-color="#ecc777"/>
+      <stop offset=".88" stop-color="#fbe6a8"/>
+      <stop offset="1" stop-color="#6b4815"/>
+    </linearGradient>
+    <linearGradient id="face" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#1b1a16"/>
+      <stop offset=".6" stop-color="#2c2518"/>
+      <stop offset="1" stop-color="#3f3320"/>
+    </linearGradient>
+    <linearGradient id="foot" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#4b3210"/>
+      <stop offset=".2" stop-color="#e6bd6c"/>
+      <stop offset=".34" stop-color="#fff3cb"/>
+      <stop offset=".6" stop-color="#a97a30"/>
+      <stop offset=".86" stop-color="#e9c477"/>
+      <stop offset="1" stop-color="#4b3210"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Наконечник -->
+  <path d="M48 1.5l2.6 6.2h-5.2z" fill="url(#foot)" stroke="#0b0703" stroke-width="1.4" stroke-linejoin="round"/>
+
+  <!-- Контур, кольцо, лицо -->
+  <path d="M3 50a45 44 0 0 1 90 0v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" fill="#0b0703"/>
+  <path d="M5 50a43 42 0 0 1 86 0v1H5z" fill="url(#brass)"/>
+  <path d="M11 50a37 36 0 0 1 74 0z" fill="#0b0703"/>
+  <path d="M12.5 50a35.5 34.5 0 0 1 71 0z" fill="url(#face)"/>
+  <path d="M15 42C24 26 36 19 50 18 38 22 26 30 18 44z" fill="#d7ecf2" opacity=".08"/>
+
+  <!-- Деления: десять этажей, левое первый, правое десятый -->
+  <g stroke="#ecdcae" stroke-width="1.7" stroke-linecap="round">
+    <path d="M21.4 44.8l-4.2-1.4"/>
+    <path d="M24.5 38.5l-3.9-2.3"/>
+    <path d="M29.2 33l-3.2-3.2"/>
+    <path d="M35.1 28.9l-2.4-3.8"/>
+    <path d="M41.8 26.6l-1.5-4.2"/>
+    <path d="M54.2 26.6l1.5-4.2"/>
+    <path d="M60.9 28.9l2.4-3.8"/>
+    <path d="M66.8 33l3.2-3.2"/>
+    <path d="M71.5 38.5l3.9-2.3"/>
+  </g>
+  <path d="M74.6 44.8l4.2-1.4" stroke="#ffcf6b" stroke-width="2.4" stroke-linecap="round"/>
+
+  <!-- Основание -->
+  <path d="M2 49h92v5a1.5 1.5 0 0 1-1.5 1.5h-89A1.5 1.5 0 0 1 2 54z" fill="#0b0703"/>
+  <path d="M3.5 50.2h89v3a1 1 0 0 1-1 1h-87a1 1 0 0 1-1-1z" fill="url(#foot)"/>
+</svg>

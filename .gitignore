@@ -4,3 +4,9 @@
 __pycache__/
 *.pyc
 web/assets/
+
+*.sqlite3
+*.sqlite3-*
+.env.*
+!*.example
+.pytest_cache/

@@ -1,0 +1,190 @@
+/* =============================================
+   ШАЙБА: квадратное поле льда, дом и шайба.
+   Лёд, дом и шайбу рисует сцена puck-scene.js, цвет игры живёт только в ней.
+   Здесь место сцены в карточке поля и панель под ним. Сторона поля и его материал лежат в styles.css,
+   .puck-game-wrapper: каркас стоит до загрузки этого файла и не должен менять вид при входе.
+   ============================================= */
+
+/*
+ * Сцена занимает всю карточку поля внутри её отступа 12: скругление льда 12 при радиусе карточки 24.
+ * Прокрутку под пальцем на время броска снимает сама сцена, в остальное время поле прокручивается как обычно
+ */
+.puck-game-wrapper .puck-stage {
+    position: relative;
+    width: 100%;
+    height: 100%;
+}
+
+.puck-game-wrapper .puck-scene {
+    position: absolute;
+    inset: 0;
+}
+
+/* Отказ загрузки лежит поверх льда, на его месте */
+.puck-game-wrapper .puck-note {
+    position: absolute;
+    inset: 0;
+    z-index: 2;
+    border-radius: var(--radius-control);
+    background: var(--scrim);
+}
+
+/* =============================================
+   Под полем: показатели и итог на одном месте
+   ============================================= */
+
+/* Обе полосы лежат в одной ячейке, высота общая: итог встаёт на место показателей, и ни поле, ни форма не двигаются */
+.puck-game-wrapper .puck-board {
+    display: grid;
+    height: var(--metrics-h);
+}
+
+.puck-game-wrapper .puck-board > * {
+    grid-area: 1 / 1;
+    min-width: 0;
+}
+
+.puck-game-wrapper .puck-board > .stats-bar {
+    transition: opacity var(--dur) var(--ease);
+}
+
+.puck-game-wrapper .puck-board > .stats-bar.is-off {
+    opacity: 0;
+    visibility: hidden;
+    transition: opacity var(--dur-fast) var(--ease), visibility 0s linear var(--dur-fast);
+}
+
+/* Колонки постоянной ширины: смена множителя меняет цифры, а не раскладку. Сумме достаётся всё остальное */
+.puck-game-wrapper .puck-board .kpi {
+    flex: 0 0 29%;
+}
+
+.puck-game-wrapper .puck-board .kpi.puck-kpi-chance {
+    flex-basis: 36%;
+}
+
+/* «до 47,5%»: предлог тише и мельче цифры, как «до 11×» в списке игр, и стоит на её строке */
+.puck-game-wrapper .puck-board .puck-kpi-chance .kpi-value {
+    align-items: baseline;
+}
+
+.puck-game-wrapper .puck-kpi-lead {
+    font-size: var(--fs-md);
+    font-weight: var(--fw-regular);
+    letter-spacing: 0;
+    color: var(--glass-ink-2);
+}
+
+/* Самые узкие телефоны: подпись колонки без уточнения, «до» перед цифрой остаётся. Ширины под самые длинные цифры: «10,00×» и «до 63,3%» входят целиком */
+@media (max-width: 340px) {
+    .puck-game-wrapper .puck-kpi-where {
+        display: none;
+    }
+
+    .puck-game-wrapper .puck-board .kpi {
+        flex-basis: 31%;
+    }
+
+    .puck-game-wrapper .puck-board .kpi.puck-kpi-chance {
+        flex-basis: 34%;
+    }
+}
+
+.puck-game-wrapper .puck-board .kpi.puck-kpi-payout {
+    flex: 1 1 0;
+}
+
+.puck-game-wrapper .puck-board .kpi-value {
+    overflow: hidden;
+}
+
+/* Длинная сумма: шрифт идёт вниз по шкале, ставит _fitStats */
+.puck-game-wrapper .puck-board .stats-bar.is-tight .kpi-value {
+    font-size: var(--fs-lg);
+}
+
+.puck-game-wrapper .puck-board .stats-bar.is-tighter .kpi-value {
+    font-size: var(--fs-base);
+}
+
+.puck-game-wrapper .puck-result-slot {
+    display: flex;
+    align-items: center;
+    pointer-events: none;
+}
+
+.puck-game-wrapper .puck-result-slot .result-inline {
+    flex: 1;
+    min-width: 0;
+}
+
+.puck-game-wrapper .puck-result-slot .result-amount {
+    overflow: hidden;
+}
+
+/* =============================================
+   Форма
+   ============================================= */
+
+/* Шайба в игре: форма на месте и видна, но отступает, ставка и множитель уже у сервера */
+.puck-game-wrapper .puck-setup {
+    transition: opacity var(--dur) var(--ease);
+}
+
+/* Нажатия сняты и здесь: старые движки не знают inert */
+.puck-game-wrapper .puck-setup.is-locked {
+    opacity: 0.5;
+    pointer-events: none;
+}
+
+.puck-game-wrapper .puck-setup.is-unavailable {
+    opacity: 0.4;
+    pointer-events: none;
+}
+
+/* Невысокий экран: быстрые суммы уступают высоту полю, ½ и 2× остаются в ряду суммы. Решает puckHasPresets в app.js */
+.puck-game-wrapper .puck-screen.is-compact .puck-quick-bets {
+    display: none;
+}
+
+/*
+ * Ход игрока: кнопка выключена, на её месте правило игры в две строки. Заливки нет, как у любой выключенной,
+ * а текст полной яркости: его надо прочитать, а не пропустить
+ */
+.puck-game-wrapper .btn-main.is-aiming:disabled {
+    color: var(--glass-ink);
+}
+
+.puck-game-wrapper .btn-main.is-aiming .btn-label {
+    color: var(--glass-ink-2);
+    opacity: 1;
+}
+
+/* Самые узкие телефоны: первая строка правила на шаг мельче, иначе она заходит на поля кнопки */
+@media (max-width: 340px) {
+    .puck-game-wrapper .btn-main.is-aiming .btn-value {
+        font-size: var(--fs-base);
+    }
+}
+
+/* Текст для диктора: в раскладке его нет */
+.puck-game-wrapper .puck-sr {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+}
+
+html.perf-low .puck-game-wrapper .puck-board > .stats-bar,
+html.perf-low .puck-game-wrapper .puck-setup {
+    transition: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .puck-game-wrapper .puck-board > .stats-bar,
+    .puck-game-wrapper .puck-setup {
+        transition: none;
+    }
+}

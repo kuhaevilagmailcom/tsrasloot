@@ -1,0 +1,1140 @@
+/* =============================================
+   CRASH: стили игры под .crash-game-wrapper
+   Каркас, токены и общие классы лежат в styles.css, правила в devtools/DIRECTION.md.
+   Цвет и свет живут только внутри .crash-field.
+   ============================================= */
+
+/* === Поле: холст на всю панель, число на спокойном месте слева сверху === */
+.crash-game-wrapper .crash-field {
+    padding: 0;
+    overflow: hidden;
+    /* Холст и число меняются каждый кадр: перерисовка не выходит за пределы блока */
+    contain: layout paint;
+    /* Нижняя полоса с лентой: высоту читает resizeCanvas, график стоит над ней */
+    --crash-foot: 36px;
+    --crash-foot-gap: var(--space-3);
+    --crash-slide: 480ms;
+    /* Высота поля меняется от фазы, верх стоит на месте, см. _flipField */
+    transform-origin: 50% 0;
+}
+
+/* Стекло ловит свет верхним краем, как карточка Краша на главной */
+.crash-game-wrapper .crash-field::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: var(--radius-panel);
+    right: var(--radius-panel);
+    height: 1px;
+    background: linear-gradient(90deg, rgba(255, 255, 255, 0), var(--glass-glint) 50%, rgba(255, 255, 255, 0));
+    pointer-events: none;
+}
+
+/* Низкий экран: полоса ниже на зазор под цифрами */
+@media (max-height: 640px) {
+    .crash-game-wrapper .crash-field {
+        --crash-foot: 30px;
+        --crash-foot-gap: var(--space-2);
+    }
+}
+
+/* Панель сворачивается на высоту формы и полосы: на переходе поле заходит под неё глубже, чем в остальных играх, край прокрутки не должен его резать */
+.crash-game-wrapper .game-body {
+    margin-bottom: -260px;
+    padding-bottom: calc(var(--space-2) + 260px);
+}
+
+.crash-game-wrapper #crash-canvas {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+}
+
+/*
+ * Шапка поля, как в карточке Краша на главной и в Revenue эталона: строка статуса, крупная цифра, строка под ней.
+ * Размер задан: от текста не зависит, график под ней не двигается, а смена цифр пересчитывает только этот блок.
+ * Рисование не ограничено: эхо цифры на ступени и при падении выходит за его край.
+ */
+.crash-game-wrapper .crash-hud {
+    --figure-size: clamp(60px, 19vw, 80px);
+    --figure-line: calc(var(--figure-size) * 1.08);
+    --crash-hue: var(--text);
+    position: absolute;
+    top: var(--space-3);
+    left: var(--space-4);
+    right: var(--space-4);
+    z-index: 2;
+    height: calc(var(--figure-line) + 48px);
+    contain: layout size style;
+    pointer-events: none;
+}
+
+/* Низкое поле: графику нужно место, цифра мельче, строки под ней нет. Класс ставит resizeCanvas */
+.crash-game-wrapper .crash-field.is-short .crash-hud {
+    --figure-size: clamp(44px, 14vw, 56px);
+    height: calc(var(--figure-line) + 22px);
+}
+
+.crash-game-wrapper .crash-field.is-short .crash-figure {
+    margin-top: 2px;
+}
+
+.crash-game-wrapper .crash-field.is-short .crash-hud-note {
+    display: none;
+}
+
+/* Точка и подпись фазы слева, показатели или время до нового раунда справа */
+.crash-game-wrapper .crash-hud-status {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    height: var(--space-5);
+    font-size: var(--fs-md);
+    line-height: var(--space-5);
+}
+
+.crash-game-wrapper .crash-hud-dot {
+    width: 6px;
+    height: 6px;
+    flex-shrink: 0;
+    border-radius: 50%;
+    background: var(--text-4);
+}
+
+.crash-game-wrapper .status-text {
+    min-width: 0;
+    color: var(--text-2);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.crash-game-wrapper .crash-hud-meta {
+    flex-shrink: 0;
+    margin-left: auto;
+    padding-left: var(--space-2);
+    color: var(--text-3);
+    white-space: nowrap;
+}
+
+.crash-game-wrapper .crash-hud-meta:empty {
+    display: none;
+}
+
+.crash-game-wrapper .crash-hud[data-phase="betting"] .crash-hud-dot {
+    background: var(--accent);
+}
+
+/* Точка в полёте цвета линии, как точки серий в эталоне: --crash-hue ставит скрипт */
+.crash-game-wrapper .crash-hud[data-phase="flight"] .crash-hud-dot {
+    background: var(--crash-hue);
+    animation: crash-hero-live 1.2s var(--ease) infinite;
+}
+
+.crash-game-wrapper .crash-hud[data-phase="flight"] .status-text {
+    color: var(--text);
+}
+
+.crash-game-wrapper .crash-hud[data-phase="crash"] .crash-hud-dot {
+    background: var(--loss);
+}
+
+.crash-game-wrapper .crash-hud[data-phase="crash"] .status-text {
+    color: var(--loss-text);
+}
+
+.crash-game-wrapper .crash-hud.is-warn .crash-hud-dot {
+    background: var(--warn-text);
+    animation: none;
+}
+
+.crash-game-wrapper .crash-hud.is-warn .status-text {
+    color: var(--warn-text);
+}
+
+/* Крупная цифра и полоска времени на её линии: цифра считает секунды, полоска живёт между ними */
+.crash-game-wrapper .crash-figure {
+    position: relative;
+    display: flex;
+    align-items: baseline;
+    gap: var(--space-3);
+    height: var(--figure-line);
+    margin-top: var(--space-1);
+    font-size: var(--figure-size);
+    line-height: var(--figure-line);
+    font-weight: var(--fw-medium);
+    letter-spacing: -0.03em;
+    font-kerning: none;
+    transform-origin: 0 0;
+    white-space: nowrap;
+}
+
+/* Цифры табличные, у каждой своя ячейка: без кернинга ни один знак не вздрагивает от соседа. Левый сдвиг: край крупной цифры на одной линии с подписями */
+.crash-game-wrapper .multiplier-display {
+    position: relative;
+    display: inline-flex;
+    align-items: baseline;
+    flex-shrink: 0;
+    margin-left: -0.04em;
+    color: var(--text);
+    transform-origin: 0 70%;
+}
+
+.crash-game-wrapper .crash-digit {
+    display: inline-block;
+    white-space: pre;
+}
+
+/* Сервер не поднимает раунд выше 250×: запас на случай, если потолок изменится */
+.crash-game-wrapper .multiplier-display.is-wide {
+    font-size: 0.8em;
+}
+
+.crash-game-wrapper .multiplier-x {
+    margin-left: 0.04em;
+    font-size: 0.56em;
+    font-weight: var(--fw-regular);
+    letter-spacing: 0;
+    color: var(--text-3);
+}
+
+/* Знак множителя в полёте цвета линии: цифры белые, связь с графиком в одном знаке */
+.crash-game-wrapper .multiplier-display[data-tone="live"][data-unit="x"] .multiplier-x {
+    color: var(--crash-hue);
+}
+
+/* Секунды: для двух цифр место остаётся и при одной, полоска не прыгает на десяти */
+.crash-game-wrapper .multiplier-display[data-unit="s"] {
+    min-width: 1.56em;
+}
+
+.crash-game-wrapper .multiplier-display[data-unit="s"] .multiplier-x {
+    margin-left: 0.12em;
+    font-size: 0.36em;
+}
+
+.crash-game-wrapper .multiplier-display[data-tone="idle"] {
+    color: var(--text-3);
+}
+
+.crash-game-wrapper .multiplier-display[data-tone="pending"],
+.crash-game-wrapper .multiplier-display[data-tone="pending"] .multiplier-x {
+    color: var(--text-4);
+}
+
+/* Падение: красный в тот же кадр, через время цифра садится: на неё смотрят ещё пять секунд */
+.crash-game-wrapper .multiplier-display[data-tone="crash"] {
+    color: var(--loss-text);
+}
+
+.crash-game-wrapper .crash-figure > .multiplier-display[data-tone="crash"]:not(.crash-figure-ghost) {
+    animation: crash-figure-rest var(--dur-slow) var(--ease) 1600ms both;
+}
+
+.crash-game-wrapper .multiplier-display[data-tone="crash"] .multiplier-x {
+    color: inherit;
+    opacity: 0.6;
+}
+
+/* Уходящая цифра и эхо: слой в том же месте, живёт одно движение */
+.crash-game-wrapper .crash-figure-ghost {
+    position: absolute;
+    left: 0;
+    top: 0;
+    min-width: 0;
+}
+
+.crash-game-wrapper .crash-digit-ghost {
+    position: absolute;
+    top: 0;
+}
+
+.crash-game-wrapper .crash-digit-ghost::before {
+    content: attr(data-char);
+}
+
+/* Время приёма ставок стоит на линии цифр, край отступает к секундам. Цвет валюты, на которую ставят. Только transform, без работы скрипта */
+.crash-game-wrapper .crash-time {
+    flex: 1 1 0;
+    min-width: 0;
+    height: 2px;
+    overflow: hidden;
+    border-radius: 1px;
+    background: var(--line);
+}
+
+.crash-game-wrapper .crash-timebar {
+    display: block;
+    height: 100%;
+    background: var(--accent);
+    transform-origin: 0 50%;
+}
+
+/* Строка под цифрой: с чем её сравнивать */
+.crash-game-wrapper .crash-hud-note {
+    height: var(--space-5);
+    margin-top: var(--space-1);
+    font-size: var(--fs-md);
+    line-height: var(--space-5);
+    color: var(--text-3);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+/* Раунд ушёл выше, чем то, с чем сравниваем: слова цвета линии, как дельта в Revenue эталона. После падения линия красная, а слова про рост не красные */
+.crash-game-wrapper .crash-hud-delta {
+    color: var(--crash-hue);
+}
+
+.crash-game-wrapper .crash-hud[data-phase="crash"] .crash-hud-delta {
+    color: var(--text-2);
+}
+
+@keyframes crash-figure-rest {
+    to { opacity: 0.8; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .crash-game-wrapper .crash-hud[data-phase="flight"] .crash-hud-dot,
+    .crash-game-wrapper .crash-figure > .multiplier-display[data-tone="crash"]:not(.crash-figure-ghost) {
+        animation: none;
+    }
+}
+
+html.perf-low .crash-game-wrapper .crash-hud[data-phase="flight"] .crash-hud-dot,
+html.perf-low .crash-game-wrapper .crash-figure > .multiplier-display[data-tone="crash"]:not(.crash-figure-ghost) {
+    animation: none;
+}
+
+/* Для экранных дикторов: поле меняется каждый кадр, вслух только смена фазы и итог */
+.crash-game-wrapper .crash-live {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+}
+
+/*
+ * === Свои ставки на поле: подписи сумм одним рядом под шапкой ===
+ * Стоят на месте до нового приёма: раунд идёт дальше, а вывод никуда не съезжает. Знак валюты и цифры настоящим текстом. Верх ряда ставит resizeCanvas.
+ */
+.crash-game-wrapper .crash-marks {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    display: flex;
+    flex-wrap: wrap;
+    align-content: flex-start;
+    gap: var(--space-1);
+    padding: 0 var(--space-4);
+    overflow: hidden;
+    border-radius: inherit;
+    pointer-events: none;
+    contain: strict;
+}
+
+.crash-game-wrapper .crash-tag {
+    flex: none;
+}
+
+.crash-game-wrapper .crash-tag-body {
+    display: flex;
+    align-items: center;
+    gap: var(--space-1);
+    height: var(--space-6);
+    padding: 0 var(--space-2);
+    border-radius: var(--radius-small);
+    background: var(--surface);
+    font-size: var(--fs-md);
+    font-weight: var(--fw-medium);
+    line-height: var(--space-5);
+    white-space: nowrap;
+    transform-origin: 0 100%;
+}
+
+.crash-game-wrapper .crash-tag-body .cur {
+    font-size: var(--fs-base);
+}
+
+.crash-game-wrapper .crash-tag-at {
+    margin-right: var(--space-1);
+    color: var(--text-2);
+    font-weight: var(--fw-regular);
+}
+
+/* Вывод не меняет цвет полосы, у подписи суммы зелёная кромка полной яркости */
+.crash-game-wrapper .crash-tag.is-win .crash-tag-body {
+    color: var(--win-text);
+    box-shadow: inset 0 0 0 1px var(--win);
+}
+
+.crash-game-wrapper .crash-tag.is-loss .crash-tag-body {
+    color: var(--loss-text);
+    box-shadow: inset 0 0 0 1px var(--loss-line);
+}
+
+.crash-game-wrapper .crash-tag.is-fresh .crash-tag-body {
+    animation: crash-tag-in var(--dur-slow) var(--ease) both;
+}
+
+.crash-game-wrapper .crash-tag.is-leaving {
+    opacity: 0;
+    transition: opacity var(--dur) var(--ease);
+}
+
+@keyframes crash-tag-in {
+    from { opacity: 0; transform: translateY(var(--space-2)) scale(0.92); }
+    to { opacity: 1; transform: none; }
+}
+
+/* Потерянная ставка: красный свет поднимается от нижнего края поля и гаснет, кромка остаётся до нового приёма. Без ставки падение обходится без них */
+.crash-game-wrapper .crash-marks::before,
+.crash-game-wrapper .crash-marks::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    opacity: 0;
+    /* Погашенные не рисуются: иначе подписи поля ложатся в один слой размером со всё поле */
+    visibility: hidden;
+}
+
+.crash-game-wrapper .crash-marks::before {
+    box-shadow: inset 0 0 0 1px var(--loss-line);
+    transition: opacity var(--dur-slow) var(--ease), visibility var(--dur-slow) var(--ease);
+}
+
+.crash-game-wrapper .crash-marks.is-burnt::before {
+    opacity: 1;
+    visibility: visible;
+}
+
+.crash-game-wrapper .crash-marks::after {
+    background: linear-gradient(0deg, rgba(229, 72, 77, 0.3), rgba(229, 72, 77, 0) 62%);
+}
+
+.crash-game-wrapper .crash-marks.is-burn-flash::after {
+    visibility: visible;
+    animation: crash-burn-wash 900ms var(--ease) both;
+}
+
+@keyframes crash-burn-wash {
+    0% { opacity: 1; }
+    100% { opacity: 0; }
+}
+
+/* === Россыпь знаков валюты при большом выигрыше: только внутри поля === */
+.crash-game-wrapper .particles-container {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    overflow: hidden;
+    pointer-events: none;
+}
+
+.crash-game-wrapper .crash-spark {
+    position: absolute;
+    display: flex;
+    margin: -8px 0 0 -8px;
+    font-size: var(--space-4);
+    animation: crash-spark var(--dur-slow) var(--ease) both;
+}
+
+/* === Ракета: стикер поверх холста, как на карточке главной. Размер и место ставит CrashRocket, движется только transform === */
+.crash-game-wrapper .crash-flyer {
+    position: absolute;
+    top: 0;
+    left: 0;
+    z-index: 1;
+    width: 64px;
+    height: 64px;
+    opacity: 0;
+    pointer-events: none;
+    /* Точка в конце полосы за соплом, ROCKET.ANCHOR_X и ANCHOR_Y */
+    transform-origin: 20% 80%;
+    will-change: transform, opacity;
+}
+
+@supports (translate: 1px) {
+    .crash-game-wrapper .crash-flyer {
+        will-change: translate, rotate, scale, opacity;
+    }
+}
+
+/* Поле меняет высоту масштабом: обратный масштаб здесь, снаружи место и наклон, см. _flipField. Внутри отдельный слой для пульса, см. ROCKET.PULSE */
+.crash-game-wrapper .crash-flyer-body,
+.crash-game-wrapper .crash-flyer-pulse {
+    position: absolute;
+    inset: 0;
+    transform-origin: 20% 80%;
+}
+
+.crash-game-wrapper .crash-flyer img,
+.crash-game-wrapper .crash-sticker,
+.crash-game-wrapper .crash-reel {
+    position: absolute;
+    inset: 0;
+    display: block;
+    width: 100%;
+    height: 100%;
+}
+
+.crash-game-wrapper .crash-flyer.has-sticker img,
+.crash-game-wrapper .crash-flyer.has-reel .crash-sticker,
+.crash-game-wrapper .crash-flyer:not(.has-reel) .crash-reel {
+    visibility: hidden;
+}
+
+/* Картинка на месте стикера, двигатель не горит: огонь отрезан, он запечён в кадр */
+.crash-game-wrapper .crash-flyer.is-unlit img {
+    clip-path: polygon(0 0, 100% 0, 100% 100%, 33% 100%, 25% 83%, 30% 63%, 0 64%);
+}
+
+/* Ожидание между раундами: сцена падения остывает, глаз переходит на новую ракету */
+.crash-game-wrapper #crash-canvas,
+.crash-game-wrapper .crash-marks {
+    transition: opacity var(--dur-slow) var(--ease);
+}
+
+.crash-game-wrapper .crash-field.is-cooling #crash-canvas,
+.crash-game-wrapper .crash-field.is-cooling .crash-marks {
+    opacity: 0.5;
+}
+
+html.perf-low .crash-game-wrapper #crash-canvas,
+html.perf-low .crash-game-wrapper .crash-marks {
+    transition: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .crash-game-wrapper #crash-canvas,
+    .crash-game-wrapper .crash-marks {
+        transition: none;
+    }
+}
+
+/* Связи нет и состояния ещё не было: объяснение на месте поля */
+.crash-game-wrapper .crash-field-error {
+    position: absolute;
+    inset: 0;
+    z-index: 3;
+    background: var(--surface);
+}
+
+/* === Последние раунды: нижняя полоса поля, одна во всех фазах. Лента общая с карточкой на главной, её стили в styles.css. Отступы ставит resizeCanvas из _geo.ribbon === */
+.crash-game-wrapper .crash-ribbon {
+    z-index: 1;
+    transform-origin: 50% 100%;
+}
+
+/* === Показатели раунда: мелкие данные справа в строке статуса. Статус важнее: не помещается рядом, они уступают место === */
+.crash-game-wrapper .crash-stats {
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    margin-left: auto;
+    padding-left: var(--space-2);
+    font-size: var(--fs-sm);
+    color: var(--text-2);
+    white-space: nowrap;
+}
+
+@media (max-width: 340px) {
+    .crash-game-wrapper .crash-stats {
+        gap: var(--space-2);
+    }
+}
+
+.crash-game-wrapper .crash-stats.is-tight .crash-stat:not(:first-child) {
+    display: none;
+}
+
+.crash-game-wrapper .crash-stats.is-off,
+.crash-game-wrapper .crash-hud[data-phase="crash"] .crash-stats,
+.crash-game-wrapper .crash-hud[data-phase="waiting"] .crash-stats {
+    display: none;
+}
+
+.crash-game-wrapper .crash-stat {
+    display: flex;
+    align-items: center;
+    gap: var(--space-1);
+}
+
+.crash-game-wrapper .crash-stat .cur {
+    font-size: 13px;
+}
+
+.crash-game-wrapper .crash-stat-icon {
+    width: 14px;
+    height: 14px;
+    fill: none;
+    stroke: var(--text-3);
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+/* Шапка держит форму, когда поле меняет высоту, см. _flipField */
+.crash-game-wrapper .crash-hud {
+    transform-origin: 50% 0;
+}
+
+/* === Полоса над кнопкой: свои ставки или итог. Без них свёрнута, см. _syncConsole === */
+.crash-game-wrapper .crash-slate {
+    height: var(--metrics-h);
+    border-bottom: 1px solid var(--glass-rim-low);
+    animation: rise-in var(--dur) var(--ease) backwards;
+}
+
+/* Форма проявляется, когда фон панели уже поднялся под неё: иначе первые кадры она лежит поверх поля */
+.crash-game-wrapper .game-console > .panel {
+    animation-delay: var(--dur-fast);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .crash-game-wrapper .game-console > .panel {
+        animation-delay: 0s;
+    }
+}
+
+/* Прошлый подъём формы закончился, но держится на ней: из-за него уход формы на взлёте шёл бы на главном потоке */
+.crash-game-wrapper .game-console > .panel.is-leaving {
+    animation: none;
+}
+
+/* Формы нет, ниже полосы сразу кнопка: разделять нечего */
+.crash-game-wrapper .game-console.is-bare .crash-slate {
+    border-bottom-color: transparent;
+}
+
+.crash-game-wrapper .crash-slate .stats-bar,
+.crash-game-wrapper .crash-slate .result-inline {
+    height: 100%;
+}
+
+/* Три равные колонки: три ставки до «−1,23 млн» входят на любом экране */
+.crash-game-wrapper .crash-slate .kpi {
+    flex: 1 1 0;
+    padding-left: var(--space-2);
+}
+
+.crash-game-wrapper .crash-slate .kpi:first-child {
+    padding-left: var(--panel-inset);
+}
+
+.crash-game-wrapper .crash-slate .kpi-label {
+    white-space: nowrap;
+}
+
+.crash-game-wrapper .crash-slate .kpi-value {
+    font-size: var(--fs-base);
+}
+
+@media (max-width: 340px) {
+    .crash-game-wrapper .crash-slate .kpi-value {
+        font-size: var(--fs-md);
+    }
+}
+
+.crash-game-wrapper .crash-slate .kpi-value.is-win {
+    color: var(--win-text);
+}
+
+.crash-game-wrapper .crash-slate .kpi-value.is-loss {
+    color: var(--loss-text);
+}
+
+/* Две и три ставки: колонки по сетке ряда клавиш, подпись и сумма по центру над своей кнопкой */
+.crash-game-wrapper .crash-slate .crash-tickets {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+    column-gap: var(--space-2);
+}
+
+.crash-game-wrapper .crash-slate .crash-tickets .kpi,
+.crash-game-wrapper .crash-slate .crash-tickets .kpi:first-child {
+    align-items: center;
+    padding: 0;
+}
+
+.crash-game-wrapper .crash-slate .kpi.is-new {
+    animation: rise-in var(--dur-slow) var(--ease) both;
+}
+
+/* Отказ в ставке на месте показателей: что случилось и что с деньгами. Длинный ответ сервера входит в две строки */
+.crash-game-wrapper .crash-notice {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 2px;
+    height: 100%;
+    padding-left: var(--panel-inset);
+    overflow: hidden;
+    animation: rise-in var(--dur) var(--ease) both;
+}
+
+.crash-game-wrapper .crash-notice-title {
+    font-size: var(--fs-base);
+    line-height: var(--space-5);
+    font-weight: var(--fw-medium);
+    color: var(--loss-text);
+    white-space: nowrap;
+}
+
+.crash-game-wrapper .crash-notice-text {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    column-gap: var(--space-1);
+    font-size: var(--fs-sm);
+    line-height: 14px;
+    color: var(--glass-ink-2);
+}
+
+.crash-game-wrapper .crash-notice-text .cur {
+    font-size: var(--fs-md);
+}
+
+/* === Форма новой ставки === */
+.crash-game-wrapper .auto-cashout-section {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    min-height: var(--control-h-sm);
+}
+
+/* Включён: на месте подписи быстрые множители, высота ряда та же */
+.crash-game-wrapper .auto-cashout-section.is-on .auto-cashout-label {
+    display: none;
+}
+
+.crash-game-wrapper .auto-cashout-toggle {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    min-height: var(--control-h-sm);
+    cursor: pointer;
+    touch-action: manipulation;
+}
+
+/*
+ * Цель нажатия 44 у двух рядов 36 подряд при шаге 42: зазор между ними делят поровну,
+ * верхний добирает недостающее вверх, нижний вниз, там зазоры шире.
+ */
+.crash-game-wrapper .quick-bets .chip::after {
+    top: -5px;
+    bottom: -3px;
+}
+
+.crash-game-wrapper .auto-cashout-section .chip::after {
+    top: -3px;
+    bottom: -5px;
+}
+
+.crash-game-wrapper .auto-cashout-toggle::after {
+    content: '';
+    position: absolute;
+    inset: -3px -2px -5px;
+}
+
+.crash-game-wrapper .auto-cashout-label {
+    font-size: var(--fs-md);
+    font-weight: var(--fw-medium);
+    color: var(--glass-ink-2);
+}
+
+/* Обычный переключатель: дорожка и круглая ручка. Включённый заливается акцентом валюты */
+.crash-game-wrapper .toggle-switch {
+    position: relative;
+    width: 40px;
+    height: 24px;
+    flex-shrink: 0;
+}
+
+.crash-game-wrapper .toggle-switch input {
+    position: absolute;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    opacity: 0;
+    cursor: pointer;
+}
+
+.crash-game-wrapper .toggle-slider {
+    position: absolute;
+    inset: 0;
+    border-radius: 12px;
+    background: var(--glass-rim-soft);
+    box-shadow: inset 0 0 0 1px var(--glass-rim-low);
+    pointer-events: none;
+    transition: transform var(--key-up) var(--ease);
+}
+
+.crash-game-wrapper .auto-cashout-toggle:active .toggle-slider {
+    transform: scale(var(--key-press));
+    transition-duration: var(--key-down);
+}
+
+/* Заливка отдельным слоем: включение меняет только прозрачность */
+.crash-game-wrapper .toggle-slider::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    background: var(--accent);
+    opacity: 0;
+    transition: opacity var(--dur-fast) var(--ease);
+}
+
+.crash-game-wrapper .toggle-switch input:checked + .toggle-slider::after {
+    opacity: 1;
+}
+
+.crash-game-wrapper .toggle-slider::before {
+    content: '';
+    position: absolute;
+    z-index: 1;
+    top: 2px;
+    left: 2px;
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    background: var(--glass-ink);
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.4);
+    transition: transform var(--dur) var(--ease);
+}
+
+.crash-game-wrapper .toggle-switch input:checked + .toggle-slider::before {
+    transform: translateX(16px);
+}
+
+.crash-game-wrapper .toggle-switch input:focus-visible + .toggle-slider {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: 2px;
+}
+
+/* Поле значения. Пока автовывод выключен, цифры приглушены */
+.crash-game-wrapper .auto-cashout-input-wrapper {
+    display: flex;
+    align-items: center;
+    flex-shrink: 0;
+    width: 68px;
+    height: var(--control-h-sm);
+    margin-left: auto;
+    padding: 0 var(--space-2) 0 var(--space-1);
+    border-radius: var(--radius-control);
+    background: var(--glass-sheen), var(--glass-well);
+    box-shadow: inset 0 0 0 1px var(--glass-rim-soft), inset 0 1px 0 var(--glass-rim-low);
+}
+
+.crash-game-wrapper .auto-cashout-input-wrapper:focus-within {
+    box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+/* Цель не проходит, кнопка ставки ждёт: причина видна на самом поле */
+.crash-game-wrapper .auto-cashout-input-wrapper.is-invalid {
+    box-shadow: inset 0 0 0 1px var(--loss);
+}
+
+/* Цель нажатия 44: поле ввода выше ряда, раскладку это не меняет, отступ снизу держит цифры по центру */
+.crash-game-wrapper .auto-cashout-input {
+    flex: 1 1 0;
+    min-width: 0;
+    width: 0;
+    height: 44px;
+    margin: -3px 0 -5px;
+    padding: 0 0 2px;
+    background: transparent;
+    border: 0;
+    outline: none;
+    color: var(--glass-ink-3);
+    /* Меньше 16 px iOS увеличивает страницу при фокусе */
+    font-size: 16px;
+    font-weight: var(--fw-medium);
+    text-align: right;
+    caret-color: var(--accent);
+}
+
+.crash-game-wrapper .auto-cashout-x {
+    margin-left: 2px;
+    font-size: var(--fs-md);
+    color: var(--glass-ink-3);
+}
+
+.crash-game-wrapper .auto-cashout-input-wrapper.active .auto-cashout-input {
+    color: var(--glass-ink);
+}
+
+.crash-game-wrapper .auto-cashout-input-wrapper.active .auto-cashout-x {
+    color: var(--glass-ink-2);
+}
+
+/* Четыре сегмента между переключателем и полем: на 360 шаг ровно 44, пятый уже не поместится под палец */
+.crash-game-wrapper .quick-multipliers {
+    display: none;
+    flex: 1 1 0;
+    min-width: 0;
+}
+
+.crash-game-wrapper .quick-multipliers.active {
+    display: flex;
+}
+
+/* Узкий экран: сегменту остаётся 35 px, «1,5×» входит с запасом только мельче */
+@media (max-width: 340px) {
+    .crash-game-wrapper .quick-mult-btn {
+        font-size: var(--fs-sm);
+    }
+}
+
+/*
+ * Низкий экран: автовывод встаёт в строку заголовка вместо надписи, переключатель валюты только знаками.
+ * Поле получает целый ряд. Быстрых множителей здесь нет, значение набирается в табло.
+ */
+@media (max-height: 640px) {
+    .crash-game-wrapper .betting-card .form-title,
+    .crash-game-wrapper .quick-multipliers.active {
+        display: none;
+    }
+
+    /* Подпись скрыта только для глаз: экранный диктор продолжает называть валюту */
+    .crash-game-wrapper .betting-card .currency-option-name {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+    }
+
+    .crash-game-wrapper .betting-card .form-head {
+        justify-content: flex-end;
+    }
+
+    .crash-game-wrapper .betting-card .currency-switch {
+        --switch-cell: 44px;
+    }
+
+    .crash-game-wrapper .auto-cashout-section {
+        position: absolute;
+        top: 0;
+        left: 0;
+        right: 102px;
+        min-height: 34px;
+    }
+
+    /* Валюта одна, переключателя в строке нет: поле автовывода встаёт к правому краю, как на высоком экране */
+    .crash-game-wrapper .betting-card:not(:has(.currency-switch)) .auto-cashout-section {
+        right: 0;
+    }
+
+    .crash-game-wrapper .auto-cashout-label,
+    .crash-game-wrapper .auto-cashout-section.is-on .auto-cashout-label {
+        display: inline;
+        font-size: var(--fs-md);
+    }
+}
+
+@media (max-height: 640px) and (max-width: 340px) {
+    .crash-game-wrapper .auto-cashout-label,
+    .crash-game-wrapper .auto-cashout-section.is-on .auto-cashout-label {
+        display: none;
+    }
+}
+
+html.perf-low .crash-game-wrapper .toggle-slider,
+html.perf-low .crash-game-wrapper .toggle-slider::before,
+html.perf-low .crash-game-wrapper .toggle-slider::after {
+    transition: none;
+}
+
+/* === Док: основная кнопка или по кнопке на каждую ставку в полёте === */
+.crash-game-wrapper .game-dock .btn-main {
+    flex: 1 1 0;
+    /* Сумма меняется много раз в секунду: ширина от дока, высота задана, раскладка не выходит за кнопку */
+    contain: strict;
+}
+
+.crash-game-wrapper .crash-cells {
+    flex: 1 1 auto;
+    min-width: 0;
+    display: flex;
+    gap: var(--space-2);
+}
+
+/* Три кнопки на 320 уже 85 px, поэтому знак валюты в верхней строке: вся ширина остаётся цифрам */
+.crash-game-wrapper .crash-cell {
+    container-type: inline-size;
+    flex-direction: column;
+    padding-inline: 0;
+}
+
+.crash-game-wrapper .crash-cell-label {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    font-size: var(--fs-xs);
+    line-height: var(--space-4);
+    white-space: nowrap;
+    opacity: 0.8;
+}
+
+.crash-game-wrapper .crash-cell-label .cur {
+    font-size: 13px;
+}
+
+/* Цифры всегда помещаются целиком: кегль от ширины кнопки */
+.crash-game-wrapper .crash-cell-value {
+    font-size: 12px;
+    font-size: min(15px, 14.8cqw);
+    line-height: var(--space-5);
+    white-space: nowrap;
+}
+
+/*
+ * Ответ сервера на клавише, основной и в ряду. Забрано и сгорело: тёмное стекло, цвет итога в цифрах и волоске.
+ * Знак валюты своего цвета: это деньги, а не выключенная кнопка.
+ */
+.crash-game-wrapper .btn-main.is-paid:disabled {
+    color: var(--win-text);
+    box-shadow: inset 0 0 0 1px var(--win-line);
+}
+
+.crash-game-wrapper .btn-main.is-burnt:disabled,
+.crash-game-wrapper .btn-main.is-refused:disabled {
+    color: var(--loss-text);
+    box-shadow: inset 0 0 0 1px var(--loss-line);
+}
+
+.crash-game-wrapper .btn-main.is-paid .cur,
+.crash-game-wrapper .btn-main.is-burnt .cur {
+    filter: none;
+}
+
+.crash-game-wrapper .crash-cell.is-paid .crash-cell-label,
+.crash-game-wrapper .crash-cell.is-burnt .crash-cell-label {
+    opacity: 1;
+}
+
+/* Ставка принята: клавиша остаётся светлой, цвет у итога и отказа, а принятая ставка ещё не деньги. Галочка появляется один раз */
+.crash-game-wrapper .btn-main.is-accepted:disabled::before {
+    opacity: 1;
+}
+
+.crash-game-wrapper .crash-check {
+    width: var(--space-4);
+    height: var(--space-4);
+    flex-shrink: 0;
+    animation: crash-check-in var(--dur) var(--ease) both;
+}
+
+@keyframes crash-check-in {
+    from { opacity: 0; transform: scale(0.6); }
+    to { opacity: 1; transform: none; }
+}
+
+/* Без движения всё, что появляется в ответ на сервер, стоит сразу */
+@media (prefers-reduced-motion: reduce) {
+    .crash-game-wrapper .crash-slate .kpi.is-new,
+    .crash-game-wrapper .crash-notice,
+    .crash-game-wrapper .crash-check {
+        animation: none;
+    }
+}
+
+/*
+ * Момент вывода: заливка ещё горит, по ней проходит свет, цифры белые. Заливка уходит, белые цифры остывают до цвета итога.
+ * Класс снимается через KEY_FLASH_MS, в покое остаётся только тёмная клавиша.
+ */
+.crash-game-wrapper .btn-main.is-flash-paid:disabled,
+.crash-game-wrapper .btn-main.is-flash-burnt:disabled {
+    color: #ffffff;
+}
+
+.crash-game-wrapper .btn-main.is-paid:not(.is-flash-paid):disabled,
+.crash-game-wrapper .btn-main.is-burnt:not(.is-flash-burnt):disabled {
+    transition: transform var(--key-up) var(--ease), color var(--dur-slow) var(--ease);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .crash-game-wrapper .btn-main.is-paid:not(.is-flash-paid):disabled,
+    .crash-game-wrapper .btn-main.is-burnt:not(.is-flash-burnt):disabled {
+        transition: none;
+    }
+}
+
+html.perf-low .crash-game-wrapper .btn-main.is-paid:not(.is-flash-paid):disabled,
+html.perf-low .crash-game-wrapper .btn-main.is-burnt:not(.is-flash-burnt):disabled,
+html.perf-low .crash-game-wrapper .crash-marks::before {
+    transition: none;
+}
+
+.crash-game-wrapper .btn-main.is-flash-paid {
+    animation: crash-key-lift 320ms var(--ease) both;
+}
+
+.crash-game-wrapper .btn-main.is-flash-paid::before {
+    animation: crash-key-fill 640ms var(--ease) both;
+}
+
+.crash-game-wrapper .btn-main.is-flash-paid::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background: linear-gradient(100deg, rgba(255, 255, 255, 0) 20%, rgba(255, 255, 255, 0.55) 50%, rgba(255, 255, 255, 0) 80%);
+    animation: crash-key-sheen 420ms var(--ease) both;
+}
+
+/* Потеря: заливка вспыхивает красным и гаснет, клавишу встряхивает вместе с откликом телефона */
+.crash-game-wrapper .btn-main.is-flash-burnt {
+    --btn-fill: var(--loss);
+    animation: crash-key-shake 320ms var(--ease) both;
+}
+
+.crash-game-wrapper .btn-main.is-flash-burnt::before {
+    animation: crash-key-fill 640ms var(--ease) both;
+}
+
+@keyframes crash-key-fill {
+    0%, 18% { opacity: 1; }
+    100% { opacity: 0; }
+}
+
+@keyframes crash-key-lift {
+    0% { transform: none; }
+    40% { transform: scale(1.02); }
+    100% { transform: none; }
+}
+
+@keyframes crash-key-sheen {
+    from { transform: translateX(-100%); }
+    to { transform: translateX(100%); }
+}
+
+@keyframes crash-key-shake {
+    0%, 100% { transform: none; }
+    20% { transform: translateX(-4px); }
+    45% { transform: translateX(3px); }
+    70% { transform: translateX(-2px); }
+}
+
+/* === Анимации: только transform и opacity. Шкала и полоса рисуются на холсте === */
+@keyframes crash-time {
+    from { transform: scaleX(1); }
+    to { transform: scaleX(0); }
+}
+
+@keyframes crash-spark {
+    0% { opacity: 1; transform: none; }
+    60% { opacity: 1; }
+    100% { opacity: 0; transform: translate(var(--dx), var(--dy)); }
+}

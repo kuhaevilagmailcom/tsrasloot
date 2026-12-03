@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 80 120" preserveAspectRatio="none">
+<defs>
+<linearGradient id="w" x2="0" y2="1"><stop offset="0" stop-color="#e7f3df" stop-opacity=".13"/><stop offset="1" stop-color="#bfe2e0" stop-opacity="0"/></linearGradient>
+<linearGradient id="b" x2="0" y2="1"><stop offset="0" stop-color="#fff7e6" stop-opacity=".12"/><stop offset=".3" stop-color="#fff7e6" stop-opacity=".06"/><stop offset=".6" stop-color="#fff7e6" stop-opacity=".01"/></linearGradient>
+<linearGradient id="s" x2="0" y2="1"><stop offset="0" stop-color="#fff7e6" stop-opacity=".36"/><stop offset="1" stop-color="#fff0d8" stop-opacity="0"/></linearGradient></defs>
+<path fill="url(#w)" d="M3.5 3.5H76.5V20H3.5Z"/>
+<path fill="url(#b)" d="M13 3.5H35C31 20 25 36 17 52C10 66 2 88 -6 120H-24C-12 88 0 66 5 52C10 36 12 20 13 3.5Z"/>
+<path fill="url(#b)" opacity=".6" d="M42 3.5H48C44 20 38 36 32 52C26 66 20 88 12 120H6C14 88 20 66 26 52C33 36 38 20 42 3.5Z"/>
+<path fill="url(#s)" d="M7.6 6.5H10.6C9.2 14 8.2 22 7.7 29C6.9 22 7.1 14 7.6 6.5Z"/>
+<path fill="url(#s)" opacity=".55" d="M12.6 6.5H13.7C12 15 10.9 24 10.2 32C10 24 11 15 12.6 6.5Z"/>
+</svg>

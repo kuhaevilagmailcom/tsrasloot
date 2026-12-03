@@ -5,6 +5,7 @@ COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 COPY *.py ./
 COPY web/index.html web/arcade.js ./web/
+COPY web/advance ./web/advance
 RUN mkdir -p /data
 VOLUME /data
 EXPOSE 3000

@@ -1,0 +1,990 @@
+/* =============================================
+   РЫБАЛКА: озеро сбоку, панель под ним и шторка «Что ловится».
+   Воду, удилище, поклёвку и улов рисует сцена fishing-scene.js, цвет игры живёт только в ней.
+   Здесь место сцены в карточке поля, панель и таблица уловов. Материал поля лежит в styles.css,
+   .fishing-game-wrapper: каркас стоит до загрузки этого файла и не должен менять вид при входе.
+   ============================================= */
+
+/*
+ * Сцена занимает карточку поля целиком, до самой кромки: отступа карточки для неё нет, углы режет её радиус.
+ * Поле всегда полной высоты, какой оно видно в игре. Между забросами его низ закрыт панелью с формой ставки, на забросе она уезжает
+ * вниз и открывает низ озера, верх стоит, см. «Слоёная раскладка» ниже. Прокрутку под пальцем на время подсечки и борьбы снимает сама сцена
+ */
+.fishing-game-wrapper .fishing-scene {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    border-radius: calc(var(--radius-panel) - 1px);
+}
+
+/* Отказ загрузки лежит поверх воды, на её месте */
+.fishing-game-wrapper .fishing-note {
+    position: absolute;
+    inset: 0;
+    z-index: 2;
+    border-radius: calc(var(--radius-panel) - 1px);
+    background: var(--scrim);
+}
+
+/* =============================================
+   Под полем: три полосы на одном месте
+   ============================================= */
+
+/* Показатели глубины, идущая игра и итог лежат в одной ячейке, высота общая: смена полосы не двигает ни поле, ни форму */
+.fishing-game-wrapper .fishing-board {
+    display: grid;
+    height: var(--metrics-h);
+}
+
+.fishing-game-wrapper .fishing-board > * {
+    grid-area: 1 / 1;
+    min-width: 0;
+}
+
+/*
+ * Полоса уходит сразу, без перехода: на её место в тот же миг встаёт другая, и две полосы текста одна поверх другой читались бы кашей.
+ * Показатели глубины возвращаются мягко. Полоса игры приходит вместе со сворачиванием формы и въезжает с панелью уже целой: свой переход
+ * дал бы ей лишний слой под анимацией панели
+ */
+.fishing-game-wrapper .fishing-board > .fishing-odds {
+    transition: opacity var(--dur) var(--ease);
+}
+
+.fishing-game-wrapper .fishing-board > .stats-bar.is-off {
+    opacity: 0;
+    visibility: hidden;
+    transition: none;
+}
+
+/* Колонки постоянной ширины: смена глубины меняет цифры, а не раскладку. Сумме достаётся всё остальное */
+.fishing-game-wrapper .fishing-board .kpi {
+    flex: 0 0 31%;
+}
+
+/*
+ * «С выплатой»: ширину колонки держит её подпись, она шире любого процента и от глубины не зависит. Всё лишнее отдано сумме рядом:
+ * «4,99 млн» со знаком валюты входит и на 375 px. Поля от подписи до волоска и от волоска до следующей подписи равны
+ */
+.fishing-game-wrapper .fishing-board .kpi.fishing-kpi-hit {
+    flex: 0 0 auto;
+    padding-right: var(--space-3);
+}
+
+.fishing-game-wrapper .fishing-board .kpi.fishing-kpi-top,
+.fishing-game-wrapper .fishing-board .kpi.fishing-kpi-bet {
+    flex: 1 1 0;
+}
+
+.fishing-game-wrapper .fishing-board .kpi.fishing-kpi-depth {
+    flex-basis: 35%;
+}
+
+.fishing-game-wrapper .fishing-board .kpi-value {
+    overflow: hidden;
+}
+
+/* Значения ещё нет (правила в пути, сумма не введена, улов не подсечён): прочерк тихий и не выдаёт себя за цифру */
+.fishing-game-wrapper .fishing-board .is-blank {
+    font-weight: var(--fw-regular);
+    color: var(--glass-ink-3);
+}
+
+/* В игре два показателя из трёх это слова, а не цифры: «Середина» и «крупный» на шаг мельче входят в свои колонки и на 360 px */
+.fishing-game-wrapper .fishing-round .kpi-value {
+    font-size: var(--fs-lg);
+}
+
+/* Длинное значение: шрифт идёт вниз по шкале, ставит _fitBar */
+.fishing-game-wrapper .fishing-board .stats-bar.is-tight .kpi-value {
+    font-size: var(--fs-lg);
+}
+
+.fishing-game-wrapper .fishing-round.is-tight .kpi-value,
+.fishing-game-wrapper .fishing-board .stats-bar.is-tighter .kpi-value {
+    font-size: var(--fs-base);
+}
+
+.fishing-game-wrapper .fishing-round.is-tighter .kpi-value {
+    font-size: var(--fs-md);
+}
+
+/*
+ * «Улов» в игре. До подсечки прочерк: на крючке ничего нет. Подсекли: пустое место под улов со знаком вопроса, пунктирная рамка
+ * того же скругления, что мелочь панели. Пунктир, а не стекло клавиши: это не кнопка справки, нажимать тут нечего. Что на крючке,
+ * покажет только вода. Рамка встаёт один раз и дальше не движется. Штрих и пробел подобраны под целое число шагов по контуру
+ */
+.fishing-game-wrapper .fishing-hook {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    height: 24px;
+}
+
+.fishing-game-wrapper .fishing-hook.is-hooked {
+    width: 30px;
+    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 30 24'%3E%3Crect x='.5' y='.5' width='29' height='23' rx='6.5' fill='%23fff' fill-opacity='.04' stroke='%23fff' stroke-opacity='.34' stroke-dasharray='3 2.8'/%3E%3C/svg%3E") center / 100% 100% no-repeat;
+    font-size: var(--fs-base);
+    line-height: 1;
+    animation: fishing-hook-in var(--dur) var(--ease) both;
+}
+
+@keyframes fishing-hook-in {
+    from { opacity: 0; transform: scale(0.7); }
+}
+
+/*
+ * Вход в таблицу уловов: клавиша того же стекла, что ½ и 2×, стоит в полосе показателей справа.
+ * Видимая часть 36, цель нажатия 44 даёт ::after
+ */
+.fishing-game-wrapper .fishing-table-btn {
+    position: relative;
+    isolation: isolate;
+    flex: none;
+    align-self: center;
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    height: 36px;
+    margin: 0 1px 0 var(--space-2);
+    padding: 0 6px 0 10px;
+    border-radius: calc(var(--radius-control) - 2px);
+    background: var(--glass-key);
+    box-shadow: var(--glass-shadow-key);
+    color: var(--glass-ink);
+    font-size: var(--fs-md);
+    font-weight: var(--fw-medium);
+    line-height: 1;
+    white-space: nowrap;
+    touch-action: manipulation;
+    transition: transform var(--key-up) var(--ease);
+}
+
+.fishing-game-wrapper .fishing-table-btn::after {
+    content: '';
+    position: absolute;
+    inset: -4px -4px;
+}
+
+.fishing-game-wrapper .fishing-table-btn .icon-chevron {
+    width: 16px;
+    height: 16px;
+    color: var(--glass-ink-2);
+}
+
+.fishing-game-wrapper .fishing-table-btn:active:not(:disabled) {
+    background: var(--glass-key-down);
+    transform: scale(var(--key-press));
+    transition-duration: var(--key-down);
+}
+
+.fishing-game-wrapper .fishing-table-btn:disabled {
+    color: var(--glass-ink-3);
+    cursor: default;
+}
+
+/* Пока правила в пути, стрелка гаснет вместе с подписью: яркая стрелка на тихой клавише звала бы нажать */
+.fishing-game-wrapper .fishing-table-btn:disabled .icon-chevron {
+    color: var(--glass-ink-3);
+    opacity: 0.6;
+}
+
+.fishing-game-wrapper .fishing-table-short {
+    display: none;
+}
+
+/* Самые узкие телефоны: подпись клавиши короче, цифрам рядом нужно место */
+@media (max-width: 340px) {
+    .fishing-game-wrapper .fishing-table-long {
+        display: none;
+    }
+
+    .fishing-game-wrapper .fishing-table-short {
+        display: inline;
+    }
+
+    .fishing-game-wrapper .fishing-table-btn {
+        margin-left: var(--space-1);
+        padding-left: var(--space-2);
+    }
+
+    .fishing-game-wrapper .fishing-board .kpi.fishing-kpi-hit {
+        padding-right: var(--space-2);
+    }
+}
+
+.fishing-game-wrapper .fishing-result-slot {
+    display: flex;
+    align-items: center;
+    pointer-events: none;
+}
+
+.fishing-game-wrapper .fishing-result-slot .result-inline {
+    flex: 1;
+    min-width: 0;
+}
+
+.fishing-game-wrapper .fishing-result-slot .result-amount {
+    overflow: hidden;
+}
+
+/* =============================================
+   Форма
+   ============================================= */
+
+/* Ряды формы лежат во внутренней обёртке, столбец тот же, что у .panel: гаснет и уезжает она, а сама форма стоит */
+.fishing-game-wrapper .fishing-setup-rows {
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: var(--panel-gap);
+    transition: opacity var(--dur) var(--ease);
+}
+
+/* Нажатия сняты и здесь: старые движки не знают inert */
+.fishing-game-wrapper .fishing-setup.is-locked,
+.fishing-game-wrapper .fishing-setup.is-unavailable {
+    pointer-events: none;
+}
+
+/*
+ * Заброс в пути: форма ещё на месте, но отступает, ставка и глубина уже ушли на сервер. will-change: ряды получают свой слой уже здесь,
+ * пока идёт запрос, и держат его до конца сворачивания. Без него слой создавался на приглушении, снимался через 200 мс и рисовался
+ * заново на первом кадре сворачивания, вместе с новым размером озера: это самый нагруженный слой панели
+ */
+.fishing-game-wrapper .fishing-setup.is-locked .fishing-setup-rows {
+    opacity: 0.5;
+    will-change: transform, opacity;
+}
+
+.fishing-game-wrapper .fishing-setup.is-unavailable .fishing-setup-rows {
+    opacity: 0.4;
+}
+
+/*
+ * Форма на выходе (.panel.hidden.is-leaving в styles.css держит её над кнопкой): ряды уезжают вниз, а форма режет их по своему нижнему краю,
+ * под прозрачную кнопку они не заезжают. По бокам запас 4 px: наружная линия переключателя валюты не срезается.
+ * animation: форма на выходе снова получает коробку, и общее появление панели (rise-in в styles.css) запустилось бы на ней заново
+ */
+.fishing-game-wrapper .fishing-setup.hidden.is-leaving {
+    left: calc(var(--console-pad) - 4px);
+    right: calc(var(--console-pad) - 4px);
+    padding: 0 4px;
+    overflow: hidden;
+    animation: none;
+}
+
+/*
+ * Сворачивание формы на забросе, см. _setFormShown в fishing.js. Настоящий фон панели (.game-console::before) стоит в размере панели без формы
+ * и не движется. Поверх него на 320 мс встаёт .fishing-fold: прямоугольное окно от верха прежней панели до начала нижних углов
+ * новой (--fold: на сколько панель с формой выше, ставит скрипт). В окне едет вниз .fishing-fold-glass: верх панели размером с новую,
+ * с теми же углами, кромкой и светом, блик-волосок на его верхнем краю и ровное полотно под ним. Доехав, он ложится точка в точку
+ * на настоящий фон, и окно снимается. Стекло идёт одним сдвигом, без масштаба: углы остаются круглыми, волосок тонким,
+ * низ панели под кнопкой не меняется ни на точку. Мягкий свет стекла лежит отдельно, в .fishing-fold-glow, и один сжимается по высоте
+ * от пятна прежней панели к пятну новой: первый кадр перехода равен прежней панели, последний новой. Слои --glass-body здесь
+ * разведены нулевым размером: у стекла спрятан свет (первый слой), у света заливка (второй), сами краски берутся из styles.css.
+ * .is-armed: ставка ушла на сервер, форма вот-вот свернётся. Стекло и свет встают на место фона открытой панели уже сейчас, неподвижные и в первом
+ * кадре перехода, и получают свои слои, пока идёт запрос: с ответом сервера они только трогаются с места, рисовать в этот миг нечего
+ */
+.fishing-game-wrapper .fishing-fold {
+    display: none;
+}
+
+.fishing-game-wrapper .game-console.is-folding > .fishing-fold,
+.fishing-game-wrapper .game-console.is-armed > .fishing-fold {
+    display: block;
+    position: absolute;
+    z-index: -1;
+    top: calc(-1 * var(--console-rim) - var(--fold));
+    right: calc(-1 * var(--console-rim));
+    bottom: calc(var(--radius-panel) - var(--console-rim));
+    left: calc(-1 * var(--console-rim));
+    overflow: hidden;
+    pointer-events: none;
+}
+
+.fishing-game-wrapper .fishing-fold-glass {
+    position: absolute;
+    top: 0;
+    right: 0;
+    left: 0;
+    height: calc(100% - var(--fold) + var(--radius-panel));
+    border: var(--console-rim) solid transparent;
+    border-bottom: 0;
+    border-radius: var(--radius-panel) var(--radius-panel) 0 0;
+    background: var(--glass-body) padding-box, var(--glass-edge) border-box;
+    background-size: 0 0, auto, auto;
+    background-repeat: no-repeat, repeat, repeat;
+}
+
+/* Свет стекла: коробка внутреннего поля новой панели, по ней фон панели считает своё пятно. Скругление не даёт свету выйти за углы стекла */
+.fishing-game-wrapper .fishing-fold-glow {
+    position: absolute;
+    inset: 0 0 var(--console-rim);
+    border-radius: calc(var(--radius-panel) - var(--console-rim)) calc(var(--radius-panel) - var(--console-rim)) 0 0;
+    background: var(--glass-body);
+    background-size: auto, 0 0;
+    background-repeat: repeat, no-repeat;
+    transform-origin: 50% 0;
+}
+
+/* Блик на верхнем краю, тот же, что .game-console::after: едет вместе со стеклом, а настоящий на это время спрятан */
+.fishing-game-wrapper .fishing-fold-glass::before {
+    content: '';
+    position: absolute;
+    top: calc(-1 * var(--console-rim));
+    left: var(--radius-panel);
+    right: var(--radius-panel);
+    height: 1px;
+    background: linear-gradient(90deg, rgba(255, 255, 255, 0), var(--glass-glint) 50%, rgba(255, 255, 255, 0));
+}
+
+/* Полотно под верхом: нижние краски того же стекла и той же кромки, взяты у самого низа их градиентов */
+.fishing-game-wrapper .fishing-fold-glass::after {
+    content: '';
+    position: absolute;
+    top: 100%;
+    right: calc(-1 * var(--console-rim));
+    left: calc(-1 * var(--console-rim));
+    height: var(--fold);
+    border: solid transparent;
+    border-width: 0 var(--console-rim);
+    background: var(--glass-body) padding-box, var(--glass-edge) border-box;
+    background-size: 100% 4000%;
+    background-position: 50% 100%;
+}
+
+.fishing-game-wrapper .game-console.is-folding::after,
+.fishing-game-wrapper .fishing-screen .game-console.is-armed::after {
+    visibility: hidden;
+}
+
+/* Пятно света в размере открытой панели, с него переход и начнётся (--fold-glow ставит скрипт) */
+.fishing-game-wrapper .game-console.is-armed .fishing-fold-glow {
+    transform: scaleY(var(--fold-glow, 1));
+}
+
+.fishing-game-wrapper .game-console.is-armed .fishing-fold-glass,
+.fishing-game-wrapper .game-console.is-armed .fishing-fold-glow,
+.fishing-game-wrapper .game-console.is-armed .fishing-board {
+    will-change: transform;
+}
+
+/* =============================================
+   Слоёная раскладка: поле всегда полной высоты, форма ставки лежит поверх его низа
+   ============================================= */
+
+/*
+ * Раньше панель с формой и панель без неё были разной высоты в раскладке: на каждом забросе и итоге поле меняло высоту, телефон заново
+ * раскладывал и рисовал самые большие слои экрана и терял два-три кадра ровно в момент заброса. Теперь (.fishing-screen.is-layered, ставит _fit
+ * в fishing.js) в раскладке панель всегда без формы, поле всегда полной высоты и холст озера тоже. Между забросами (.is-open) над панелью
+ * на высоту формы (--fold) стоят, не занимая места в раскладке:
+ *   .fishing-tall    фон открытой панели: то же стекло в том же размере, какой был у панели с формой. Стекло непрозрачное (--glass-body),
+ *                    озера под ним не видно, и размытия живого холста здесь нет
+ *   .fishing-board   полоса показателей, поднята на --fold
+ *   .fishing-setup   форма, привязана к низу панели над кнопкой. В игре она скрыта, но раскладка её помнит: возвращается без пересчёта
+ *   .fishing-shade   штора на всю ширину экрана под стеклом панели: закрывает низ озера цветом страницы и рисует нижнюю кромку видимой части
+ *                    поля: скруглённые углы, волосок, наружную линию и тень, теми же правилами, что у самого поля
+ * Экран между забросами и в игре выглядит как прежде. На забросе штора, верх стекла и полоса показателей съезжают вниз на --fold одним сдвигом
+ * (transform), раскладка поля и размер холста не меняются; кромка шторы приходит точно на настоящую нижнюю кромку поля, и штора снимается.
+ * Экран, на котором озеру над формой не хватает 200 точек (открыта клавиатура), остаётся на прежней раскладке: форма в потоке, поле над ней
+ */
+.fishing-game-wrapper .fishing-tall,
+.fishing-game-wrapper .fishing-shade {
+    display: none;
+}
+
+.fishing-game-wrapper .fishing-screen.is-layered.is-open .fishing-tall {
+    display: block;
+    position: absolute;
+    z-index: -1;
+    inset: calc(-1 * var(--console-rim) - var(--fold)) calc(-1 * var(--console-rim)) calc(-1 * var(--console-rim));
+    border: var(--console-rim) solid transparent;
+    border-radius: var(--radius-panel);
+    background: var(--glass-body) padding-box, var(--glass-edge) border-box;
+    pointer-events: none;
+}
+
+/* Ставка ушла на сервер: на месте фона уже стоят стекло и свет перехода, см. .is-armed выше */
+.fishing-game-wrapper .fishing-screen.is-layered .game-console.is-armed > .fishing-tall {
+    visibility: hidden;
+}
+
+/*
+ * Фон панели без формы под фоном открытой не рисуется: нижние углы у них общие, и два слоя сглаженного края друг на друге давали бы край плотнее,
+ * чем у прежней панели. Под стеклом перехода (.is-armed) он нужен: окно стекла кончается выше нижних углов
+ */
+.fishing-game-wrapper .fishing-screen.is-layered.is-open .game-console:not(.is-armed)::before {
+    visibility: hidden;
+}
+
+/*
+ * Волосок по бокам видимой части поля. У поля он рисуется градиентом на всю высоту (--glass-edge), а поле теперь выше своей видимой части:
+ * без этих полосок к низу видимой части волосок был бы на три ступени светлее прежнего. Полоска шириной в волосок между скруглениями
+ * несёт тот же градиент, положенный на высоту видимой части
+ */
+.fishing-game-wrapper .fishing-screen.is-layered.is-open .fishing-field::before,
+.fishing-game-wrapper .fishing-screen.is-layered.is-open .fishing-field::after {
+    content: '';
+    position: absolute;
+    top: calc(var(--radius-panel) - 1px);
+    left: -1px;
+    width: 1px;
+    height: calc(100% + 2px - var(--fold) - 2 * var(--radius-panel));
+    background: var(--glass-edge) 0 calc(-1 * var(--radius-panel)) / 100% calc(100% + 2 * var(--radius-panel)) no-repeat;
+    pointer-events: none;
+}
+
+.fishing-game-wrapper .fishing-screen.is-layered.is-open .fishing-field::after {
+    right: -1px;
+    left: auto;
+}
+
+/* Блик на верхнем краю стекла стоит на верху открытой панели */
+.fishing-game-wrapper .fishing-screen.is-layered.is-open .game-console::after {
+    top: calc(-1 * var(--console-rim) - var(--fold));
+}
+
+.fishing-game-wrapper .fishing-screen.is-layered.is-open .fishing-board {
+    position: relative;
+    top: calc(-1 * var(--fold));
+}
+
+/* Узкий селектор нарочно: поля формы на выходе (.hidden.is-leaving выше) должны остаться сильнее */
+.fishing-game-wrapper .is-layered .fishing-setup {
+    position: absolute;
+    left: var(--console-pad);
+    right: var(--console-pad);
+    bottom: calc(var(--console-pad-y) + var(--button-h) + var(--console-gap));
+}
+
+/* В игре формы на экране нет, но из раскладки она не уходит: с итогом встаёт на место без пересчёта, а её высоту можно прочесть в любой момент */
+.fishing-game-wrapper .fishing-screen.is-layered .fishing-setup.hidden {
+    display: flex !important;
+    visibility: hidden;
+    /* С возвратом формы общее появление панели (rise-in в styles.css) играет заново, как у формы, которая вернулась в раскладку */
+    animation: none;
+}
+
+.fishing-game-wrapper .fishing-screen.is-layered .fishing-setup.hidden.is-leaving {
+    visibility: visible;
+}
+
+/* Скрытая форма не держит приглушение: иначе с итогом ряды ещё 200 мс проявлялись бы из половины прозрачности поверх общего появления панели */
+.fishing-game-wrapper .fishing-screen.is-layered .fishing-setup.hidden:not(.is-leaving) .fishing-setup-rows {
+    opacity: 1;
+    transition: none;
+    will-change: auto;
+}
+
+/*
+ * Штора. Окно .fishing-shade стоит на месте: от начала нижних углов видимой части поля до начала нижних углов панели, на всю ширину экрана
+ * (в полях справа и слева от панели иначе были бы видны наружная линия и тень настоящего низа поля). В нём едет полотно .fishing-shade-sheet
+ * и режет по своему краю то, что в нём лежит. В полотне два слоя. Заливка .fishing-shade-fill: толстая рамка цвета страницы вокруг
+ * низа видимой части поля, её внутренний край скруглён как поле и заходит на половину волоска внутрь поля: сглаженный край заливки прячется
+ * под волоском, а не совпадает с его краем, иначе в углах сквозь два сглаженных края просвечивало бы озеро. Призрак низа поля
+ * .fishing-shade-edge: коробка шириной с поле, чей низ стоит на низу видимой части: рамка в цвет волоска поля у его низа, то же скругление,
+ * наружная линия и тень теми же правилами, что у самого поля. Внутри обе коробки пустые: сквозь них видно озеро
+ */
+.fishing-game-wrapper .fishing-screen.is-layered.is-open .fishing-shade,
+.fishing-game-wrapper .fishing-screen.is-layered .game-console.is-folding > .fishing-shade {
+    display: block;
+    position: absolute;
+    z-index: -2;
+    top: calc(-1 * var(--console-rim) - var(--fold) - var(--space-2) - var(--radius-panel));
+    right: calc(-1 * var(--console-rim) - var(--page-x));
+    bottom: calc(var(--radius-panel) - var(--console-rim));
+    left: calc(-1 * var(--console-rim) - var(--page-x));
+    overflow: hidden;
+    pointer-events: none;
+}
+
+/* Свой слой у полотна есть всегда, пока оно на экране: на забросе его остаётся только сдвинуть */
+.fishing-game-wrapper .fishing-shade-sheet {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    will-change: transform;
+}
+
+.fishing-game-wrapper .fishing-shade-fill {
+    --shade-thick: 100vmax;
+    position: absolute;
+    top: calc(-200px - var(--shade-thick));
+    right: calc(var(--page-x) + 0.5px - var(--shade-thick));
+    left: calc(var(--page-x) + 0.5px - var(--shade-thick));
+    height: calc(200px + var(--radius-panel) - 0.5px + 2 * var(--shade-thick));
+    border: var(--shade-thick) solid var(--bg);
+    border-radius: 0 0 calc(var(--radius-panel) - 0.5px + var(--shade-thick)) calc(var(--radius-panel) - 0.5px + var(--shade-thick));
+}
+
+.fishing-game-wrapper .fishing-shade-edge {
+    position: absolute;
+    top: -200px;
+    right: var(--page-x);
+    left: var(--page-x);
+    height: calc(200px + var(--radius-panel));
+    border: 1px solid var(--glass-hairline);
+    border-radius: 0 0 var(--radius-panel) var(--radius-panel);
+    box-shadow: var(--menu-card-shadow);
+}
+
+/* Подпись об отказе загрузки стоит по центру видимой части поля, а не всего */
+.fishing-game-wrapper .fishing-screen.is-layered.is-open .fishing-note {
+    bottom: var(--fold);
+}
+
+/*
+ * Глубина: три сегмента в две строки, название и самый дорогой улов. Все три видны сразу,
+ * поэтому разницу между мелью и глубиной не нужно искать в таблице
+ */
+.fishing-game-wrapper .fishing-depths .chip {
+    flex-direction: column;
+    gap: 3px;
+    height: var(--control-h);
+}
+
+.fishing-game-wrapper .fishing-depth-name {
+    font-size: var(--fs-md);
+    line-height: 16px;
+}
+
+.fishing-game-wrapper .fishing-depth-top {
+    font-size: var(--fs-xs);
+    line-height: 12px;
+    font-weight: var(--fw-regular);
+    color: var(--glass-ink-3);
+}
+
+.fishing-game-wrapper .fishing-depths .chip.active .fishing-depth-top {
+    color: var(--glass-ink-2);
+}
+
+/* Невысокий экран: быстрые суммы уступают высоту озеру, ½ и 2× остаются в ряду суммы. Решает fishingHasPresets в app.js */
+.fishing-game-wrapper .fishing-screen.is-compact .fishing-quick-bets {
+    display: none;
+}
+
+/*
+ * Ход игрока на воде: кнопка работает как рука на снасти, её жмут и держат секундами. Долгое нажатие не выделяет текст,
+ * не зовёт меню и не прокручивает экран
+ */
+.fishing-game-wrapper .btn-main.is-live,
+.fishing-game-wrapper .btn-main.is-off {
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+}
+
+/*
+ * Кнопку держат: улов тянут секундами, и нажатая клавиша должна выглядеть нажатой всё это время. У обычной кнопки заливка
+ * под пальцем темнеет на восьмую, этого хватает короткому нажатию; здесь вдвое сильнее, отпущенную от зажатой видно боковым зрением
+ */
+.fishing-game-wrapper .btn-main.is-live:not(.is-quiet):active::before {
+    opacity: 0.84;
+}
+
+/*
+ * Ждём поклёвку: нажимать ещё рано, поэтому заливки нет, как у выключенной, а текст полной яркости: его надо прочитать.
+ * Клюнуло: класс снимается, и кнопка загорается вместе с нырком поплавка
+ */
+.fishing-game-wrapper .btn-main.is-quiet {
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+    color: var(--glass-ink);
+}
+
+.fishing-game-wrapper .btn-main.is-quiet::before,
+.fishing-game-wrapper .btn-main.is-quiet:active:not(:disabled)::before {
+    opacity: 0;
+}
+
+.fishing-game-wrapper .btn-main.is-quiet .btn-label {
+    color: var(--glass-ink-2);
+    opacity: 1;
+}
+
+/*
+ * Леска на пределе: тянуть нельзя, поэтому кнопка тихая, как в ожидании, а кромка и первая строка красные, как у ошибки в поле суммы.
+ * Белая кнопка зовёт держать, эта просит отпустить: состояния борьбы различаются с одного взгляда и под пальцем
+ */
+.fishing-game-wrapper .btn-main.is-alert {
+    box-shadow: inset 0 0 0 1px var(--loss), 0 0 0 3px var(--loss-soft);
+}
+
+.fishing-game-wrapper .btn-main.is-alert .btn-value {
+    color: var(--loss-text);
+}
+
+/*
+ * Ход за сервером или за сценой посреди игры: кнопка выглядит выключенной, как .btn-main:disabled в styles.css, но атрибута на ней нет:
+ * под ней может лежать палец, который только что тянул улов, и его отпускание нужно услышать, см. _sayBusy в fishing.js
+ */
+.fishing-game-wrapper .btn-main.is-off {
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+    color: var(--glass-ink-3);
+    cursor: default;
+}
+
+.fishing-game-wrapper .btn-main.is-off:active:not(:disabled) {
+    transform: none;
+}
+
+.fishing-game-wrapper .btn-main.is-off::before,
+.fishing-game-wrapper .btn-main.is-off:active:not(:disabled)::before {
+    opacity: 0;
+}
+
+.fishing-game-wrapper .btn-main.is-off .cur {
+    filter: var(--mark-quiet);
+}
+
+/* Текст для диктора: в раскладке его нет */
+.fishing-game-wrapper .fishing-sr {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+}
+
+/* =============================================
+   «Что ловится»: шторка с таблицей улова по глубинам
+   ============================================= */
+
+/* Слой на весь экран игры, шапка с балансом остаётся над ним */
+.fishing-game-wrapper .fishing-sheet-layer {
+    position: absolute;
+    inset: 0;
+    z-index: 20;
+    display: flex;
+    align-items: flex-end;
+}
+
+.fishing-game-wrapper .fishing-sheet-scrim {
+    position: absolute;
+    inset: 0;
+    background: var(--scrim);
+    animation: fade-in var(--dur) var(--ease) both;
+}
+
+/*
+ * Карточка того же стекла и на том же месте, что панель под полем: она как будто выросла вверх.
+ * --art-side: сторона картинки улова в строке таблицы, --catch-gap: зазор между её колонками, --catch-row: высота строки
+ */
+.fishing-game-wrapper .fishing-sheet {
+    --art-side: 44px;
+    --catch-gap: var(--space-3);
+    --catch-row: 52px;
+    position: relative;
+    width: calc(100% - 2 * var(--page-x));
+    max-width: calc(var(--content-max) - 2 * var(--page-x));
+    max-height: calc(100% - var(--space-2) - 6px - var(--safe-bottom));
+    margin: 0 auto calc(6px + var(--safe-bottom));
+    display: flex;
+    flex-direction: column;
+    gap: var(--panel-gap);
+    padding: var(--console-pad-y) var(--console-pad);
+    border: var(--console-rim) solid transparent;
+    border-radius: var(--radius-panel);
+    background: var(--glass-body) padding-box, var(--glass-edge) border-box;
+    box-shadow: 0 0 0 1px var(--glass-outline), var(--shadow-float);
+    outline: none;
+    animation: fishing-sheet-in var(--dur-slow) var(--ease) both;
+}
+
+.fishing-game-wrapper .fishing-sheet::before {
+    content: '';
+    position: absolute;
+    top: calc(-1 * var(--console-rim));
+    left: var(--radius-panel);
+    right: var(--radius-panel);
+    height: 1px;
+    background: linear-gradient(90deg, rgba(255, 255, 255, 0), var(--glass-glint) 50%, rgba(255, 255, 255, 0));
+    pointer-events: none;
+}
+
+/* Уход: то же время стоит в FISHING_SHEET_OUT_MS */
+.fishing-game-wrapper .fishing-sheet-layer.is-closing {
+    pointer-events: none;
+}
+
+.fishing-game-wrapper .fishing-sheet-layer.is-closing .fishing-sheet-scrim {
+    animation: fishing-sheet-fade 200ms var(--ease) both;
+}
+
+.fishing-game-wrapper .fishing-sheet-layer.is-closing .fishing-sheet {
+    animation: fishing-sheet-out 200ms var(--ease) both;
+}
+
+@keyframes fishing-sheet-in {
+    from { opacity: 0; transform: translateY(24px); }
+}
+
+@keyframes fishing-sheet-out {
+    to { opacity: 0; transform: translateY(16px); }
+}
+
+@keyframes fishing-sheet-fade {
+    to { opacity: 0; }
+}
+
+.fishing-game-wrapper .fishing-sheet-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+    min-height: 32px;
+}
+
+/* Закрыть: клавиша стекла 32, цель нажатия 44 */
+.fishing-game-wrapper .fishing-sheet-close {
+    position: relative;
+    isolation: isolate;
+    flex: none;
+    width: 32px;
+    height: 32px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: calc(var(--radius-control) - 2px);
+    background: var(--glass-key);
+    box-shadow: var(--glass-shadow-key);
+    color: var(--glass-ink-2);
+    touch-action: manipulation;
+    transition: transform var(--key-up) var(--ease);
+}
+
+.fishing-game-wrapper .fishing-sheet-close::after {
+    content: '';
+    position: absolute;
+    inset: -6px;
+}
+
+.fishing-game-wrapper .fishing-sheet-close svg {
+    width: 18px;
+    height: 18px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.75;
+    stroke-linecap: round;
+}
+
+.fishing-game-wrapper .fishing-sheet-close:active {
+    background: var(--glass-key-down);
+    transform: scale(var(--key-press));
+    transition-duration: var(--key-down);
+}
+
+.fishing-game-wrapper .fishing-sheet-tabs {
+    flex: none;
+}
+
+/* Одна строка о глубине: как часто она платит. Число из правил сервера */
+.fishing-game-wrapper .fishing-sheet-lead {
+    padding: 2px var(--panel-inset) 0;
+    font-size: var(--fs-md);
+    line-height: 18px;
+    color: var(--glass-ink-2);
+}
+
+/* Число в этой строке главное: оно цвета цифр таблицы, слова вокруг тише */
+.fishing-game-wrapper .fishing-sheet-hit {
+    font-weight: var(--fw-medium);
+    color: var(--glass-ink);
+}
+
+/* Подписи колонок и строки таблицы стоят на одной сетке: картинка, название, шанс, множитель */
+.fishing-game-wrapper .fishing-sheet-cols,
+.fishing-game-wrapper .fishing-catch {
+    display: grid;
+    grid-template-columns: var(--art-side) minmax(0, 1fr) 56px 64px;
+    align-items: center;
+    column-gap: var(--catch-gap);
+    padding: 0 var(--space-3) 0 var(--space-1);
+}
+
+.fishing-game-wrapper .fishing-sheet-cols {
+    flex: none;
+    font-size: var(--fs-xs);
+    line-height: 14px;
+    color: var(--glass-ink-3);
+}
+
+.fishing-game-wrapper .fishing-sheet-cols > :first-child {
+    grid-column: 1 / span 2;
+    padding-left: var(--space-2);
+}
+
+.fishing-game-wrapper .fishing-sheet-cols > :not(:first-child) {
+    text-align: right;
+}
+
+/*
+ * Таблица прокручивается сама, шапка шторки и правила под ней стоят на месте. Высота одна на все глубины, под самую длинную
+ * таблицу (--rows ставит скрипт по правилам сервера): шторка не меняет рост, и вкладки не уезжают из-под пальца при смене глубины.
+ * У глубины, где уловов меньше, строки делят ту же высоту поровну и стоят чуть просторнее, пустого хвоста в таблице нет
+ */
+.fishing-game-wrapper .fishing-sheet-list {
+    flex: 0 1 calc(var(--rows, 5) * var(--catch-row));
+    min-height: 0;
+    display: grid;
+    grid-auto-rows: minmax(var(--catch-row), 1fr);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: none;
+    border-radius: var(--radius-control);
+    background: var(--glass-sheen), var(--glass-well);
+    box-shadow: inset 0 0 0 1px var(--glass-rim-soft), inset 0 1px 0 var(--glass-rim-low);
+}
+
+.fishing-game-wrapper .fishing-sheet-list::-webkit-scrollbar {
+    display: none;
+}
+
+/* Волосок между строками идёт от начала названия до конца множителя, под картинкой его нет */
+.fishing-game-wrapper .fishing-catch + .fishing-catch {
+    background: linear-gradient(var(--glass-rim-low), var(--glass-rim-low)) calc(var(--space-1) + var(--art-side) + var(--catch-gap)) 0 / calc(100% - var(--space-1) - var(--art-side) - var(--catch-gap) - var(--space-3)) 1px no-repeat;
+}
+
+/*
+ * Картинка улова. Пока лист картинок не пришёл, и у улова, которого в листе нет, на её месте заглушка: квадрат стекла со скруглением 8
+ * и общим силуэтом рыбы. Сама картинка это плитка листа --fishing-art под номером --art, см. FISHING_TABLE_ART в fishing.js: улов из игры
+ * на прозрачном фоне, своей подложки у неё нет
+ */
+.fishing-game-wrapper .fishing-catch-art {
+    justify-self: center;
+    width: 40px;
+    height: 40px;
+    overflow: hidden;
+    border-radius: var(--radius-small);
+    background:
+        url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Cpath fill='%23808080' fill-opacity='.5' fill-rule='evenodd' d='M5 20c3.6-5.3 8.4-8 14.4-8 4.8 0 8.800 2 12 6l4.600-4v12l-4.600-4c-3.200 4-7.200 6-12 6-6 0-10.800-2.700-14.400-8zm8.500-2.500a1.600 1.600 0 1 0 0 3.200 1.600 1.600 0 0 0 0-3.200z'/%3E%3C/svg%3E") center / 100% no-repeat,
+        var(--glass-key);
+    box-shadow: inset 0 0 0 1px var(--glass-rim-low);
+}
+
+.fishing-game-wrapper .fishing-sheet.has-art .fishing-catch-art.is-drawn {
+    width: var(--art-side);
+    height: var(--art-side);
+    border-radius: 0;
+    background: var(--fishing-art) calc(var(--art) * -1 * var(--art-side)) 0 / auto var(--art-side) no-repeat;
+    box-shadow: none;
+}
+
+.fishing-game-wrapper .fishing-catch-text {
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.fishing-game-wrapper .fishing-catch-name {
+    overflow: hidden;
+    font-size: var(--fs-base);
+    line-height: 18px;
+    color: var(--glass-ink);
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+
+.fishing-game-wrapper .fishing-catch-class {
+    font-size: var(--fs-sm);
+    line-height: 14px;
+    color: var(--glass-ink-3);
+    white-space: nowrap;
+}
+
+.fishing-game-wrapper .fishing-catch-chance,
+.fishing-game-wrapper .fishing-catch-mult {
+    font-size: var(--fs-base);
+    line-height: 18px;
+    text-align: right;
+    white-space: nowrap;
+}
+
+.fishing-game-wrapper .fishing-catch-chance {
+    color: var(--glass-ink-2);
+}
+
+.fishing-game-wrapper .fishing-catch-mult {
+    font-weight: var(--fw-medium);
+    color: var(--glass-ink);
+}
+
+/* Улов без выплаты тише остальных: его строка не спорит с теми, что платят */
+.fishing-game-wrapper .fishing-catch.is-empty .fishing-catch-name,
+.fishing-game-wrapper .fishing-catch.is-empty .fishing-catch-mult {
+    color: var(--glass-ink-2);
+}
+
+.fishing-game-wrapper .fishing-sheet-rules {
+    flex: none;
+    margin: 2px 0 0;
+    padding: 0 var(--space-2) 1px var(--panel-inset);
+    list-style: none;
+    font-size: var(--fs-sm);
+    line-height: 16px;
+    color: var(--glass-ink-3);
+}
+
+/*
+ * Правила строками, без точек: текст стоит на одной вертикали с заголовком, строкой о выплате и подписью «Улов». Справа поле
+ * на 4 px уже, чем у таблицы: самое длинное правило входит в одну строку на 375 px с запасом, а не впритык
+ */
+
+/* Низкий экран: шторка ужимается вместе с панелью, на месте которой стоит */
+@media (max-height: 640px) {
+    .fishing-game-wrapper .fishing-sheet {
+        --console-pad: 8px;
+        --console-pad-y: 6px;
+        --panel-gap: 4px;
+        --art-side: 40px;
+        --catch-row: 44px;
+        max-height: calc(100% - var(--space-1) - var(--space-1) - var(--safe-bottom));
+        margin-bottom: calc(var(--space-1) + var(--safe-bottom));
+    }
+}
+
+/* Самые узкие телефоны: колонки чисел уже ровно настолько, чтобы «52,5%» и подпись «Множитель» входили целиком, остальное отдано названию улова */
+@media (max-width: 340px) {
+    .fishing-game-wrapper .fishing-sheet {
+        --art-side: 40px;
+        --catch-gap: var(--space-2);
+    }
+
+    .fishing-game-wrapper .fishing-sheet-cols,
+    .fishing-game-wrapper .fishing-catch {
+        grid-template-columns: var(--art-side) minmax(0, 1fr) 44px 62px;
+    }
+}
+
+/* =============================================
+   Покой и слабые устройства
+   ============================================= */
+
+html.perf-low .fishing-game-wrapper .fishing-board > .stats-bar,
+html.perf-low .fishing-game-wrapper .fishing-setup-rows,
+html.perf-low .fishing-game-wrapper .fishing-table-btn,
+html.perf-low .fishing-game-wrapper .fishing-sheet-close {
+    transition: none;
+}
+
+html.perf-low .fishing-game-wrapper .fishing-sheet,
+html.perf-low .fishing-game-wrapper .fishing-sheet-scrim,
+html.perf-low .fishing-game-wrapper .fishing-hook.is-hooked {
+    animation: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .fishing-game-wrapper .fishing-board > .stats-bar,
+    .fishing-game-wrapper .fishing-setup-rows {
+        transition: none;
+    }
+
+    .fishing-game-wrapper .fishing-sheet,
+    .fishing-game-wrapper .fishing-sheet-scrim,
+    .fishing-game-wrapper .fishing-hook.is-hooked {
+        animation: none;
+    }
+}

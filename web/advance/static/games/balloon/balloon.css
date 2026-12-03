@@ -1,0 +1,1555 @@
+/* =============================================
+   ШАРИК: латексный шар на нитке, привязанной к ставке.
+   Чем он больше, тем больше на кону, шанс лопнуть с размером не связан.
+
+   Цвет и материал шара живут только внутри поля. Геометрию (--cx, --bw, --bh,
+   --knot, --y1, --per) считает balloon.js по размеру поля и ставит на .balloon-frame.
+   Состояние шара меняется на каждом шаге, поэтому _renderBalloon пишет его сразу тем, кому оно нужно: transform
+   напрямую, переменные (--s, --risk, --stake-pull, --stake-lift, --stretch, --rubber, --lvl-hue) на сами элементы.
+   ============================================= */
+
+.balloon-field {
+    /* Густая резина, та же, что на значке игры. Краски натянутой в rubber.js, её цвет сейчас в --rubber */
+    --latex: #3a93e8;
+    --latex-light: #94d0f5;
+    --latex-deep: #0f5fbb;
+    --latex-rim: #00307f;
+    --latex-shade: #001147;
+
+    /* Движение предмета, а не отклик интерфейса: шар уходит вверх и всё падает с ускорением */
+    --fall: cubic-bezier(0.5, 0, 0.9, 0.6);
+}
+
+.game-field.balloon-field {
+    padding: 0;
+    overflow: hidden;
+    contain: layout paint;
+    isolation: isolate;
+}
+
+/* Материал поля в styles.css: каркас стоит до загрузки этого файла. Стекло ловит свет верхним краем, как панель под полем */
+.game-field.balloon-field::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: var(--radius-panel);
+    right: var(--radius-panel);
+    height: 1px;
+    background: linear-gradient(90deg, rgba(255, 255, 255, 0), var(--glass-glint) 50%, rgba(255, 255, 255, 0));
+    pointer-events: none;
+}
+
+/* Рисунок прижат к низу поля и не зависит от фазы: панель ставки срезает только верх шкалы */
+.balloon-frame {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: var(--frame-h, 100%);
+    /* Видимая глубина стола. Ставка и клочья лежат на передней части, --table-h */
+    --floor-h: max(calc(var(--table-h) + var(--space-6)), calc(var(--bw) * 0.34));
+    /* Лампа в партии ярче, чем до неё */
+    --lamp: 0.82;
+    --scene-time: var(--dur-slow);
+    --scene-curve: var(--ease);
+    --scene-exhale: 860ms;
+}
+
+/* === Сцена: лампа над столом из чёрного стекла. Шар заслоняет её, и пятно света на столе сжимается в кольцо вокруг ставки === */
+
+/* Напряжение света идёт за риском, пока шар на месте */
+.balloon-gloom,
+.balloon-lamp,
+.balloon-table,
+.balloon-shadow {
+    --tension: var(--risk, 0);
+}
+
+/* Темнота стягивается к шару от углов */
+.balloon-gloom {
+    position: absolute;
+    inset: 0;
+    background: radial-gradient(70% 56% at var(--cx) 46%, rgba(0, 0, 0, 0) 30%, rgba(0, 0, 0, 0.66) 100%);
+    opacity: var(--tension);
+    transition: opacity var(--scene-time) var(--scene-curve);
+    pointer-events: none;
+}
+
+/* Свет на стене: луч сверху, пятно за шаром и отсвет стола у его края. С риском всё уже и ярче */
+.balloon-lamp {
+    position: absolute;
+    left: var(--cx);
+    top: 0;
+    bottom: 0;
+    width: 170%;
+    margin-left: -85%;
+    background:
+        radial-gradient(24% 72px at 50% calc(100% - var(--floor-h)), rgba(255, 255, 255, 0.055), rgba(255, 255, 255, 0)),
+        radial-gradient(46% 42% at 50% 38%, rgba(255, 255, 255, 0.1), rgba(255, 255, 255, 0.04) 56%, rgba(255, 255, 255, 0)),
+        conic-gradient(from 180deg at 50% -80px, rgba(255, 255, 255, 0.05) 0deg, rgba(255, 255, 255, 0.04) 10deg, rgba(255, 255, 255, 0) 21deg, rgba(255, 255, 255, 0) 339deg, rgba(255, 255, 255, 0.04) 350deg, rgba(255, 255, 255, 0.05) 360deg);
+    opacity: calc(var(--lamp) + (1 - var(--lamp)) * var(--tension));
+    transform: scaleX(calc(1 - 0.32 * var(--tension)));
+    transition: transform var(--scene-time) var(--scene-curve), opacity var(--scene-time) var(--scene-curve);
+    pointer-events: none;
+}
+
+/* Шар заслоняет луч: под ним тёмный столб его ширины до самого стола. Верх и низ спрятаны за шаром и столом */
+.balloon-umbra {
+    position: absolute;
+    left: var(--cx);
+    bottom: calc(var(--floor-h) - var(--space-10));
+    width: calc(var(--bw) * 1.1);
+    height: calc(var(--knot) + var(--bh) * 0.3);
+    margin-left: calc(var(--bw) * -0.55);
+    background: radial-gradient(closest-side, rgba(0, 0, 0, 0.62), rgba(0, 0, 0, 0.5) 50%, rgba(0, 0, 0, 0));
+    transition: transform var(--dur-slow) var(--ease), opacity var(--scene-time) var(--scene-curve);
+    pointer-events: none;
+}
+
+/* Просадка света при росте шара, см. _flinchLight. Сплошной цвет в своём слое почти ничего не стоит */
+.balloon-flinch {
+    position: absolute;
+    inset: 0;
+    background: #000;
+    opacity: 0;
+    will-change: opacity;
+    pointer-events: none;
+}
+
+/* Стол: сам по себе тёмный, светится только пятно лампы. Уходит ниже края: когда поле съезжает, стол не обрывается */
+.balloon-table {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: -320px;
+    height: calc(var(--floor-h) + 320px);
+    overflow: hidden;
+    isolation: isolate;
+    background:
+        radial-gradient(22% calc(var(--floor-h) * 0.62) at var(--cx) 0, rgba(255, 255, 255, 0.09), rgba(255, 255, 255, 0)),
+        linear-gradient(to bottom, #0e0e0e 0, #0b0b0b calc(var(--floor-h) * 0.7), #070707 var(--floor-h));
+}
+
+/* Дальний край ловит свет под лампой и гаснет к сторонам */
+.balloon-table::before {
+    content: '';
+    position: absolute;
+    z-index: 1;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 1px;
+    background: linear-gradient(90deg, rgba(255, 255, 255, 0) 4%, var(--glass-glint) var(--cx), rgba(255, 255, 255, 0) 96%);
+}
+
+/* Та же темнота, что на стене: смыкается по краям стола, гасит концы его кромки и ближний край кольца: свет остаётся там, где стекло уходит вдаль */
+.balloon-table-dusk {
+    position: absolute;
+    z-index: 2;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: var(--floor-h);
+    background:
+        linear-gradient(to top, rgba(0, 0, 0, 0.78), rgba(0, 0, 0, 0.42) 30%, rgba(0, 0, 0, 0) 62%),
+        radial-gradient(58% 100% at var(--cx) 46%, rgba(0, 0, 0, 0) 66%, rgba(0, 0, 0, 0.72) 100%);
+    opacity: var(--tension);
+    transition: opacity var(--scene-time) var(--scene-curve);
+}
+
+/* Пятно лампы на столе: мягкое в покое, с риском уже и с жёстким краем */
+.balloon-pool {
+    position: absolute;
+    left: var(--cx);
+    top: 0;
+    width: 110%;
+    height: var(--floor-h);
+    margin-left: -55%;
+    transform: scaleX(calc(1 - 0.2 * var(--tension)));
+    transition: transform var(--scene-time) var(--scene-curve);
+}
+
+.balloon-pool-soft,
+.balloon-pool-hard {
+    position: absolute;
+    inset: 0;
+    transition: opacity var(--scene-time) var(--scene-curve);
+}
+
+.balloon-pool-soft {
+    background: radial-gradient(closest-side, rgba(255, 255, 255, 0.2), rgba(255, 255, 255, 0.11) 52%, rgba(255, 255, 255, 0.03) 82%, rgba(255, 255, 255, 0));
+    opacity: calc(1 - var(--tension));
+}
+
+.balloon-pool-hard {
+    background: radial-gradient(closest-side, rgba(255, 255, 255, 0.17), rgba(255, 255, 255, 0.13) 70%, rgba(255, 255, 255, 0.05) 88%, rgba(255, 255, 255, 0));
+    opacity: var(--tension);
+}
+
+/* Тень шара на столе: растёт вместе с ним и густеет. В середине цвет резины: натянутая она пропускает свет */
+.balloon-shadow {
+    position: absolute;
+    left: var(--cx);
+    bottom: calc(var(--floor-h) * 0.5);
+    width: calc(var(--bw) * 1.04);
+    height: calc(var(--bw) * 0.3);
+    margin-left: calc(var(--bw) * -0.52);
+    margin-bottom: calc(var(--bw) * -0.15);
+    background: radial-gradient(closest-side, rgba(0, 0, 0, 0.92), rgba(0, 0, 0, 0.78) 52%, rgba(0, 0, 0, 0.3) 80%, rgba(0, 0, 0, 0));
+    transform: scale(var(--s));
+    opacity: calc(0.6 + 0.4 * var(--tension));
+    transition: transform var(--dur-slow) var(--ease), opacity var(--dur-slow) var(--ease);
+    pointer-events: none;
+}
+
+.balloon-shadow::after {
+    content: '';
+    position: absolute;
+    inset: 14% 18%;
+    background: radial-gradient(closest-side, var(--rubber, var(--latex)), rgba(0, 0, 0, 0));
+    opacity: calc(0.08 + 0.26 * var(--stretch, 0));
+    transition: opacity var(--dur-slow) var(--ease);
+}
+
+/* Настройки света по фазам только тем, кто их берёт: на кадре они пересчитывали бы стиль всего поля в момент хлопка и вывода */
+.balloon-field[data-phase="setup"] .balloon-lamp {
+    --lamp: 0.7;
+}
+
+/* Партия кончилась: заслонять лампу больше нечему. Хлопок отпускает свет сразу, шар при выводе за время подъёма */
+.balloon-field[data-phase="ended"] .balloon-lamp {
+    --lamp: 0.7;
+}
+
+.balloon-field[data-phase="ended"] .balloon-gloom,
+.balloon-field[data-phase="ended"] .balloon-lamp,
+.balloon-field[data-phase="ended"] .balloon-table,
+.balloon-field[data-phase="ended"] .balloon-shadow {
+    --tension: 0;
+}
+
+.balloon-field[data-outcome="win"] .balloon-gloom,
+.balloon-field[data-outcome="win"] .balloon-lamp,
+.balloon-field[data-outcome="win"] .balloon-umbra,
+.balloon-field[data-outcome="win"] .balloon-table {
+    --scene-time: var(--scene-exhale);
+    --scene-curve: ease-in-out;
+}
+
+.balloon-field[data-outcome="loss"] .balloon-gloom,
+.balloon-field[data-outcome="loss"] .balloon-lamp,
+.balloon-field[data-outcome="loss"] .balloon-umbra,
+.balloon-field[data-outcome="loss"] .balloon-table {
+    --scene-time: var(--dur-fast);
+}
+
+.balloon-field[data-outcome="loss"] .balloon-lamp {
+    --lamp: 0.55;
+}
+
+/* Шар ещё мгновение тянется перед разрывом, см. pop.js: тень пропадает кадром разрыва */
+.balloon-field[data-outcome="loss"] .balloon-shadow,
+.balloon-field[data-outcome="loss"] .balloon-umbra {
+    transition: opacity 1ms linear 60ms;
+}
+
+.balloon-field[data-phase="ended"] .balloon-shadow,
+.balloon-field[data-phase="ended"] .balloon-umbra {
+    opacity: 0;
+}
+
+.balloon-field[data-outcome="win"] .balloon-shadow {
+    transform: scale(calc(var(--s) * 1.24));
+    transition: transform var(--scene-exhale) ease-in-out, opacity var(--scene-exhale) ease-in-out;
+}
+
+/* На слабых устройствах свет стоит на месте: слои большие, перерисовывать их на каждом шаге незачем. Тень всё равно растёт вместе с шаром */
+html.perf-low .balloon-gloom,
+html.perf-low .balloon-lamp,
+html.perf-low .balloon-table,
+html.perf-low .balloon-shadow {
+    --tension: 0;
+}
+
+html.perf-low .balloon-flinch {
+    display: none;
+}
+
+/*
+ * === Шкала: макушка шара стоит на отметке своего множителя ===
+ * Тот же язык, что у графика Краша: волоски через поле, тихие подписи в колонке слева, цвет только у пройденного.
+ * Цвет уровня тот же, что у линии Краша: --lvl-hue ставит balloon.js из heroHue, исход его перекрывает.
+ */
+.balloon-frame {
+    --rail-x: calc(var(--scale-w, 44px) - var(--space-2));
+}
+
+.balloon-rail-fill,
+.balloon-level,
+.balloon-figure {
+    --level-hue: var(--lvl-hue, rgb(140, 140, 140));
+    --level-hue-soft: var(--lvl-hue-soft, rgba(140, 140, 140, 0.28));
+}
+
+.balloon-field[data-outcome="win"] .balloon-rail-fill,
+.balloon-field[data-outcome="win"] .balloon-level,
+.balloon-field[data-outcome="win"] .balloon-figure {
+    --level-hue: var(--win-text);
+    --level-hue-soft: var(--win-line);
+}
+
+.balloon-field[data-outcome="loss"] .balloon-rail-fill,
+.balloon-field[data-outcome="loss"] .balloon-level,
+.balloon-field[data-outcome="loss"] .balloon-figure {
+    --level-hue: var(--loss-text);
+    --level-hue-soft: var(--loss-line);
+}
+
+/* Верх шкалы срезан панелью ставки: гаснет к краю поля, подпись не обрывается пополам */
+.balloon-scale {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    -webkit-mask-image: linear-gradient(to bottom, transparent calc(var(--frame-cut, 0px) + var(--space-1)), #000 calc(var(--frame-cut, 0px) + var(--space-5)));
+    mask-image: linear-gradient(to bottom, transparent calc(var(--frame-cut, 0px) + var(--space-1)), #000 calc(var(--frame-cut, 0px) + var(--space-5)));
+}
+
+/*
+ * В партии кадр не срезан, шкала начинается ниже зоны гашения: маске нечего гасить, а рейка под ней каждый шаг гоняла бы весь слой через отдельную поверхность.
+ * Без своего блока: пустой блок на всё поле раздувает слой двухпиксельной рейки до размера поля, то же у .balloon-sky и .balloon-debris. Блок у них тот же, что у кадра.
+ */
+.balloon-field:not([data-phase="setup"]) .balloon-scale {
+    position: static;
+    -webkit-mask-image: none;
+    mask-image: none;
+}
+
+/* Волосок идёт от рейки и гаснет к середине поля: справа число и правила, линия их не перечёркивает, где бы она ни прошла */
+.balloon-grid {
+    position: absolute;
+    left: var(--rail-x);
+    width: calc((100% - var(--rail-x)) * 0.58);
+    bottom: calc(var(--y1) + var(--per) * var(--m));
+    height: 1px;
+    background: linear-gradient(to right, rgba(255, 255, 255, 0.08), rgba(255, 255, 255, 0.05) 58.62%, rgba(255, 255, 255, 0));
+}
+
+/* Нечётные множители: только засечка у рейки */
+.balloon-tick {
+    position: absolute;
+    left: var(--rail-x);
+    bottom: calc(var(--y1) + var(--per) * var(--m));
+    width: var(--space-1);
+    height: 1px;
+    background: rgba(255, 255, 255, 0.1);
+}
+
+/* Подпись светлеет, когда уровень её прошёл, класс ставит _renderBalloon */
+.balloon-tick-label {
+    position: absolute;
+    left: 0;
+    width: calc(var(--rail-x) - 6px);
+    bottom: calc(var(--y1) + var(--per) * var(--m) - 6px);
+    font-size: var(--fs-xs);
+    line-height: 13px;
+    text-align: right;
+    color: var(--text);
+    opacity: 0.5;
+}
+
+.balloon-tick-label.is-passed {
+    opacity: 0.8;
+}
+
+/* Подписи не хватает места под верхним краем поля: её нет целиком, половины не бывает. Класс ставит _measureField */
+.balloon-tick-label.is-cut {
+    opacity: 0;
+}
+
+/* Предел: потолок шкалы, отдельным элементом */
+.balloon-limit {
+    position: absolute;
+    left: var(--rail-x);
+    right: 0;
+    bottom: calc(var(--y1) + var(--per) * 10);
+    height: 1px;
+    background: rgba(255, 255, 255, 0.13);
+}
+
+/* Рейка: от 1× до предела, заливка растёт вместе с шаром. Цвет один, как у линии Краша: смена на 2× и 10× в тот же кадр, что и цифра */
+.balloon-rail {
+    position: absolute;
+    left: calc(var(--rail-x) - 1px);
+    bottom: var(--y1);
+    width: 2px;
+    height: calc(var(--per) * 10);
+    border-radius: 1px;
+    background: rgba(255, 255, 255, 0.09);
+}
+
+.balloon-rail-fill {
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    background: var(--level-hue);
+    transform: scaleY(0);
+    transform-origin: 50% 100%;
+    transition: transform var(--dur-slow) var(--ease);
+}
+
+/* Линия уровня через всё поле, как у своей ставки на графике Краша: слева кончик на рейке, посередине макушка, справа на ней стоит число */
+.balloon-level {
+    position: absolute;
+    left: var(--rail-x);
+    right: 0;
+    bottom: 0;
+    height: 1px;
+    background: linear-gradient(to right, var(--level-hue), var(--level-hue-soft) calc(var(--cx) - var(--rail-x)), var(--level-hue));
+    transition: transform var(--dur-slow) var(--ease);
+    pointer-events: none;
+}
+
+.balloon-level::before {
+    content: '';
+    position: absolute;
+    left: -3px;
+    top: -2.5px;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--level-hue);
+}
+
+/* Кольцо на рейке: шаг на новый цвет, играет один раз из _playHueStep */
+.balloon-level::after {
+    content: '';
+    position: absolute;
+    left: -12px;
+    top: -11.5px;
+    width: 24px;
+    height: 24px;
+    border: 1px solid var(--level-hue);
+    border-radius: 50%;
+    opacity: 0;
+}
+
+/*
+ * Крупное число стоит на правом конце линии уровня, напротив шкалы, и едет вверх вместе с ней: над линией всегда пусто, шар всегда под ней.
+ * Растёт с риском, как цифра в Минах. Цифры белые, в цвете уровня только знак, как в Краше. Правый низ это опора толчка.
+ */
+.balloon-figure {
+    position: absolute;
+    right: var(--space-3);
+    bottom: 0;
+    font-size: clamp(48px, 14.4vw, 56px);
+    font-weight: var(--fw-medium);
+    line-height: 1;
+    letter-spacing: -0.03em;
+    font-kerning: none;
+    white-space: nowrap;
+    color: var(--text);
+    transform-origin: 100% 100%;
+    transition: transform var(--dur-slow) var(--ease);
+    pointer-events: none;
+}
+
+.balloon-figure-line {
+    display: inline-block;
+    transform-origin: 100% 100%;
+}
+
+.balloon-figure-number {
+    position: relative;
+}
+
+/* Счёт на ответ сервера: столбик значений за окном, _rollFigure. Настоящая цифра держит ширину, сверху и снизу запас под запятую, соседние строки в окно не попадают */
+.balloon-roll {
+    position: absolute;
+    display: none;
+    right: -0.1em;
+    top: 50%;
+    height: 1.4em;
+    margin-top: -0.7em;
+    padding: 0 0.1em;
+    overflow: hidden;
+}
+
+.balloon-roll-lines {
+    display: block;
+    line-height: 1.4;
+    text-align: right;
+    white-space: pre;
+}
+
+.balloon-figure-number.is-rolling .balloon-roll {
+    display: block;
+}
+
+.balloon-figure-number.is-rolling #balloon-multiplier {
+    visibility: hidden;
+}
+
+.balloon-figure-x {
+    display: inline-block;
+    transform-origin: 20% 72%;
+    margin-left: 0.04em;
+    font-size: 0.56em;
+    font-weight: var(--fw-regular);
+    letter-spacing: 0;
+    color: var(--level-hue);
+}
+
+/* Пока не надули, брать нечего: цифра приглушена, первое надувание её зажигает */
+.balloon-field.is-fresh .balloon-figure {
+    color: var(--text-3);
+}
+
+.balloon-field[data-outcome="win"] .balloon-figure {
+    color: var(--win-text);
+}
+
+.balloon-field[data-outcome="loss"] .balloon-figure {
+    color: var(--loss-text);
+}
+
+/* Правила в углу поля: нижняя строка стоит над линией предела, верхняя нужна, пока шар ни разу не надували */
+.balloon-rules {
+    position: absolute;
+    top: var(--space-3);
+    right: var(--space-3);
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    font-size: var(--fs-sm);
+    line-height: 16px;
+    color: var(--text-3);
+    white-space: nowrap;
+    pointer-events: none;
+}
+
+.balloon-rule {
+    transition: opacity var(--dur) var(--ease);
+}
+
+.balloon-field:not(.is-fresh) .balloon-rule-step,
+.balloon-field.is-near .balloon-rule-limit,
+.balloon-field[data-phase="ended"] .balloon-rule {
+    opacity: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .balloon-level,
+    .balloon-figure,
+    .balloon-rail-fill,
+    .balloon-rule {
+        transition: none;
+    }
+}
+
+/* Низкий экран: запас над пределом 40, число и правила ниже на столько же */
+@media (max-height: 640px) {
+    .balloon-figure {
+        font-size: 44px;
+    }
+
+    .balloon-rules {
+        top: var(--space-1);
+    }
+}
+
+/* === Шар === */
+
+/* Нитка и шар качаются вместе вокруг ставки и вместе улетают */
+.balloon-tether {
+    position: absolute;
+    inset: 0;
+    transform-origin: var(--cx) calc(100% - var(--string-y));
+}
+
+.balloon-string {
+    position: absolute;
+    left: var(--cx);
+    bottom: var(--string-y);
+    width: 24px;
+    height: var(--string-h);
+    margin-left: -12px;
+    /* Низ нити идёт за ставкой, верх остаётся на узле */
+    transform-origin: 50% 100%;
+    transition: transform var(--dur-slow) var(--ease);
+}
+
+/* Холст шире и выше нити на её размах и круглые концы, BalloonCord. Толщина остаётся при любом натяжении */
+.balloon-cord {
+    position: absolute;
+    left: 50%;
+    top: -3px;
+    width: 32px;
+    height: calc(100% + 6px);
+    margin-left: -16px;
+}
+
+/* Тёмная кромка, как у нитки на рисунке шара: отделяет нить от светлого стола и хвостика фантика */
+.balloon-cord-edge {
+    stroke: rgba(0, 0, 0, 0.35);
+    stroke-width: 3;
+}
+
+.balloon-cord-line {
+    stroke-width: 1.5;
+}
+
+/* Узел почти не растёт вместе с шаром, как в жизни */
+.balloon-knot {
+    position: absolute;
+    left: var(--cx);
+    bottom: calc(var(--knot) - 28px);
+    width: 32px;
+    height: 30px;
+    margin-left: -16px;
+    transform-origin: 50% 0;
+    transition: transform var(--dur-slow) var(--ease);
+}
+
+.balloon-knot svg {
+    display: block;
+}
+
+/* Краски шара: нулевой svg, не display: none, иначе ссылки на градиенты пропадают */
+.balloon-defs {
+    position: absolute;
+    width: 0;
+    height: 0;
+}
+
+/* Рисунок один на полный размер, растёт только через transform от горла */
+.balloon-rig {
+    position: absolute;
+    left: var(--cx);
+    bottom: var(--knot);
+    width: var(--bw);
+    height: var(--bh);
+    margin-left: calc(var(--bw) / -2);
+    transform-origin: 50% 100%;
+    transform: rotate(var(--lean, 0deg)) scale(var(--s));
+}
+
+.balloon-rig {
+    transition: transform var(--dur-slow) var(--ease);
+}
+
+.balloon-body {
+    position: absolute;
+    inset: 0;
+    transform-origin: 50% 100%;
+}
+
+.balloon-art {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+}
+
+/* Свет картинкой вместо градиента, см. _bakeLight */
+.balloon-light {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+}
+
+.balloon-gloom.is-baked,
+.balloon-lamp.is-baked,
+.balloon-umbra.is-baked,
+.balloon-table-dusk.is-baked,
+.balloon-pool-soft.is-baked,
+.balloon-pool-hard.is-baked,
+.balloon-shadow.is-baked,
+.balloon-flash.is-baked {
+    background: none;
+}
+
+/* Резина на миг светлеет от напора, силу задаёт bounce.js. Свет внутри силуэта, края шара он не трогает */
+.balloon-flash {
+    position: absolute;
+    left: 13%;
+    top: 13%;
+    width: 74%;
+    height: 62.5%;
+    background: radial-gradient(closest-side, rgba(255, 255, 255, 0.9), rgba(255, 255, 255, 0));
+    opacity: 0;
+    pointer-events: none;
+}
+
+/* Блик лежит поверх всего на шаре. Картинка только по его размеру, BALLOON_RUBBER.glossBox: пустую площадь композитор не кладёт поверх шара в каждом кадре */
+.balloon-gloss {
+    position: absolute;
+    z-index: 1;
+    left: calc(100% * 26 / 300);
+    top: calc(100% * 22 / 352);
+    width: calc(100% * 227 / 300);
+    height: calc(100% * 194 / 352);
+    pointer-events: none;
+}
+
+.balloon-frame.instant .balloon-string,
+.balloon-frame.instant .balloon-stake-pose,
+.balloon-frame.instant .balloon-stake-shadow,
+.balloon-frame.instant .balloon-rig,
+.balloon-frame.instant .balloon-knot,
+.balloon-frame.instant .balloon-rail-fill,
+.balloon-frame.instant .balloon-figure,
+.balloon-frame.instant .balloon-level,
+.balloon-frame.instant .balloon-shadow,
+.balloon-frame.instant .balloon-shadow::after,
+.balloon-frame.instant .balloon-lamp,
+.balloon-frame.instant .balloon-umbra,
+.balloon-frame.instant .balloon-table-dusk,
+.balloon-frame.instant .balloon-pool,
+.balloon-frame.instant .balloon-pool-soft,
+.balloon-frame.instant .balloon-pool-hard,
+.balloon-frame.instant .balloon-gloom {
+    transition: none;
+}
+
+/*
+ * === Ставка на столе, к ней привязан шар ===
+ * Начало координат там, где кончается нить: предмет висит на этой точке и поворачивается вокруг неё.
+ * Звезда висит на колечке за верхний луч и только поднимается, как луна голда в Advance Iris.
+ */
+.balloon-stake-mark {
+    --stake-turn: 0deg;
+    position: absolute;
+    left: var(--cx);
+    bottom: var(--string-y);
+    width: 0;
+    height: 0;
+    transition: opacity var(--dur-slow) var(--ease);
+}
+
+.balloon-stake-pose {
+    position: absolute;
+    left: 0;
+    top: 0;
+    transform: translateY(calc(var(--stake-lift) * -1)) rotate(calc(var(--stake-pull) * var(--stake-turn)));
+    transition: transform var(--dur-slow) var(--ease);
+}
+
+.balloon-stake-item {
+    position: absolute;
+    left: -0.54em;
+    top: 0.03em;
+    width: 1.1em;
+    height: 1.1em;
+    font-size: 36px;
+    transform-origin: 0.54em -0.03em;
+}
+
+.balloon-stake-item .cur {
+    position: absolute;
+    left: 0;
+    top: 0;
+    margin: 0;
+}
+
+.balloon-stake-tie {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+    fill: none;
+    stroke: #fff;
+    stroke-opacity: 0.72;
+    stroke-width: 0.5;
+    stroke-linecap: round;
+    transition: opacity var(--dur-fast) var(--ease);
+}
+
+/* Тень предмета лежит на столе и бледнеет, когда шар его отрывает */
+.balloon-stake-shadow {
+    position: absolute;
+    left: -26px;
+    top: calc(var(--string-y) - 18px);
+    width: 52px;
+    height: 12px;
+    background: radial-gradient(closest-side, rgba(0, 0, 0, 0.7), rgba(0, 0, 0, 0));
+    transform: scale(calc(1 - 0.32 * var(--stake-pull)));
+    opacity: calc(1 - 0.6 * var(--stake-pull));
+    /* Прозрачность на шаге ведёт рывок _tugStake: переход под ним не виден, а вдвоём они не могут идти на композиторе */
+    transition: transform var(--dur-slow) var(--ease);
+}
+
+/* Сумма рядом с предметом: тихая подпись и цифра, как в показателях панели. В две строки, и длинная сумма не обрезается даже на 320 */
+.balloon-stake {
+    position: absolute;
+    left: calc(var(--cx) + var(--space-8));
+    right: var(--space-2);
+    bottom: 0;
+    height: var(--table-h);
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 2px;
+    min-width: 0;
+    white-space: nowrap;
+    transition: opacity var(--dur-slow) var(--ease);
+}
+
+.balloon-stake-word {
+    font-size: var(--fs-sm);
+    line-height: 14px;
+    color: var(--text-3);
+}
+
+.balloon-stake-amount {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    font-size: var(--fs-base);
+    line-height: 20px;
+    font-weight: var(--fw-medium);
+    color: var(--text);
+}
+
+.balloon-stake.is-invalid .balloon-stake-amount {
+    color: var(--loss-text);
+}
+
+.balloon-stake.is-empty .balloon-stake-amount {
+    color: var(--text-3);
+}
+
+.balloon-stake-mark.is-quiet .balloon-stake-item {
+    filter: var(--mark-quiet);
+}
+
+/* Нить больше не тянет: ставка падает обратно на стол */
+.balloon-field[data-outcome] .balloon-stake-pose {
+    transform: none;
+    transition: transform var(--dur-slow) var(--fall);
+}
+
+.balloon-field[data-outcome] .balloon-stake-shadow {
+    transform: none;
+    opacity: 1;
+    transition: transform var(--dur-slow) var(--ease), opacity var(--dur-slow) var(--ease);
+}
+
+/* Шар улетел вместе с нитью, обвязки больше нет */
+.balloon-field[data-outcome="win"] .balloon-stake-tie {
+    opacity: 0;
+}
+
+/* Ставка сгорела вместе с шаром: предмет теряет цвет, от прозрачности одной луна буреет */
+.balloon-field[data-outcome="loss"] .balloon-stake,
+.balloon-field[data-outcome="loss"] .balloon-stake-mark {
+    opacity: 0.5;
+}
+
+.balloon-field[data-outcome="loss"] .balloon-stake-item {
+    filter: var(--mark-off);
+}
+
+/* === Хлопок: свет, разрыв, клочья и нить на столе. Собирает pop.js, новая партия убирает всё вместе с .balloon-debris === */
+.balloon-debris {
+    pointer-events: none;
+}
+
+/* Красный свет от места разрыва и снизу, гаснет сам */
+.balloon-pop-light {
+    position: absolute;
+    inset: 0;
+    opacity: 0;
+    background:
+        radial-gradient(circle var(--pop-r) at var(--pop-x) var(--pop-y), rgba(255, 96, 84, 0.66) 0%, rgba(229, 72, 77, 0.26) 46%, rgba(229, 72, 77, 0) 100%),
+        linear-gradient(0deg, rgba(229, 72, 77, 0.26), rgba(229, 72, 77, 0) 58%);
+}
+
+/* Кромка поля остаётся красной до новой партии, как после падения в Краше */
+.game-field.balloon-field::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: calc(var(--radius-panel) - var(--console-rim));
+    box-shadow: inset 0 0 0 1px var(--loss-line);
+    opacity: 0;
+    /* Видимая даже с нулевой прозрачностью она раздувает слой подсказок до размера поля. Переход visibility идёт только на главном потоке, поэтому на время угасания её держит класс, _newGame */
+    visibility: hidden;
+    transition: opacity var(--dur-slow) var(--ease);
+    pointer-events: none;
+}
+
+.game-field.balloon-field.is-edge-fading::after {
+    visibility: visible;
+}
+
+.game-field.balloon-field[data-outcome="loss"]::after {
+    opacity: 1;
+    visibility: visible;
+}
+
+/* Без движения итог на поле встаёт сразу */
+html.perf-low .game-field.balloon-field::after,
+html.perf-low .balloon-stake,
+html.perf-low .balloon-stake-mark {
+    transition: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .game-field.balloon-field::after,
+    .balloon-stake,
+    .balloon-stake-mark {
+        transition: none;
+    }
+}
+
+/* Разрыв стоит точно на рисунке шара: один и тот же класс .balloon-rig */
+.balloon-burst-skin {
+    position: absolute;
+    inset: 0;
+    transform-origin: 50% 100%;
+}
+
+.balloon-shard {
+    position: absolute;
+}
+
+.balloon-burst-flash {
+    position: absolute;
+    inset: 0;
+    opacity: 0;
+    fill: #fff;
+    transform-origin: 50% 100%;
+}
+
+.balloon-burst-flash svg,
+.balloon-burst-lines svg,
+.balloon-burst-ring svg,
+.balloon-wreck-rope svg,
+.balloon-wreck-rag svg {
+    display: block;
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+}
+
+/* Удар воздуха: всё от середины шара, ширина слоя полтора ширины рисунка */
+.balloon-burst-lines,
+.balloon-burst-ring,
+.balloon-burst-puff {
+    position: absolute;
+    left: 50%;
+    top: 46%;
+    width: 150%;
+    height: auto;
+    aspect-ratio: 1;
+    margin: -75% 0 0 -75%;
+    opacity: 0;
+}
+
+.balloon-burst-lines {
+    fill: #fff;
+}
+
+.balloon-burst-ring circle {
+    fill: none;
+    stroke: #fff;
+    stroke-width: 1.5;
+    vector-effect: non-scaling-stroke;
+}
+
+/* Тальк из шара: на мгновение стоит дымкой на его месте и расходится */
+.balloon-burst-puff {
+    background: radial-gradient(closest-side, rgba(255, 255, 255, 0.12), rgba(255, 255, 255, 0.07) 44%, rgba(255, 255, 255, 0.02) 76%, rgba(255, 255, 255, 0));
+}
+
+/* Начало координат у низа рисунка: куски лежат на столе и при смене высоты поля */
+.balloon-scraps {
+    position: absolute;
+    inset: 0;
+}
+
+.balloon-scrap {
+    position: absolute;
+    left: 0;
+    top: 100%;
+    width: 40px;
+    height: 28px;
+}
+
+.balloon-scrap-body {
+    fill: var(--rubber, var(--latex));
+    stroke: var(--latex-shade);
+    stroke-width: 1;
+    stroke-linejoin: round;
+}
+
+.balloon-scrap-shade {
+    fill: var(--latex-deep);
+}
+
+.balloon-scrap-glint {
+    fill: none;
+    stroke: #fff;
+    stroke-opacity: 0.55;
+    stroke-width: 1.2;
+    stroke-linecap: round;
+}
+
+/* Нить с узлом на столе. Начало координат там, где нить кончается на ставке, узел в 108 px левее и в 12 выше, BALLOON_POP_ROPE_END: нить от шейки фантика уходит за него, а не поперёк */
+.balloon-wreck {
+    position: absolute;
+    left: var(--cx);
+    bottom: var(--string-y);
+    width: 0;
+    height: 0;
+}
+
+.balloon-wreck-rope {
+    position: absolute;
+    right: 0;
+    top: -20px;
+    width: 112px;
+    height: 40px;
+    transform-origin: 100% 50%;
+}
+
+.balloon-wreck-rope path {
+    fill: none;
+    stroke-linecap: round;
+    vector-effect: non-scaling-stroke;
+}
+
+.balloon-wreck-rope .balloon-cord-line {
+    stroke: rgba(255, 255, 255, 0.62);
+}
+
+.balloon-wreck-end {
+    position: absolute;
+    left: -108px;
+    top: -12px;
+    width: 0;
+    height: 0;
+    transform-origin: 108px 12px;
+}
+
+.balloon-wreck-tie {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 0;
+    height: 0;
+    transform: rotate(-87deg) scale(var(--k));
+}
+
+.balloon-wreck-rag {
+    position: absolute;
+    left: -22px;
+    top: -35px;
+    width: 44px;
+    height: 37px;
+    transform-origin: 22px 35px;
+}
+
+/* Изнанка разорванного горла */
+.balloon-wreck-mouth {
+    fill: var(--latex-shade);
+}
+
+.balloon-wreck-knot {
+    position: absolute;
+    left: -16px;
+    top: -2px;
+    width: 32px;
+    height: 30px;
+}
+
+.balloon-wreck-knot svg {
+    display: block;
+}
+
+/*
+ * === Вывод: шар отпустили, собирает liftoff.js ===
+ * В полёте шар поворачивается вокруг своей середины, а низ нити ходит шире
+ */
+.balloon-tether.is-flying {
+    transform-origin: var(--cx) calc(100% - var(--fly-y));
+}
+
+.balloon-tether.is-flying .balloon-string {
+    transform-origin: 50% 0;
+    transition: none;
+}
+
+/* Зелёный свет сверху, когда большой шар уходит за край поля. В покое его нет: невидимые слои вывода не попадают в состав кадра, _showFor */
+.balloon-flare {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 0;
+    height: 70%;
+    background: radial-gradient(84% 100% at var(--cx) 0, rgba(76, 195, 138, 0.3), rgba(76, 195, 138, 0.1) 48%, rgba(76, 195, 138, 0));
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+}
+
+/* Небо за столом: мелкие шары выходят из-за его дальнего края */
+.balloon-sky {
+    pointer-events: none;
+}
+
+.balloon-flock {
+    position: absolute;
+    bottom: var(--floor-h);
+    will-change: transform;
+}
+
+.balloon-flock-tail {
+    position: absolute;
+    left: 40%;
+    top: calc(100% - 1px);
+    width: 20%;
+    height: auto;
+    overflow: visible;
+}
+
+.balloon-flock-skirt {
+    fill: var(--latex-deep);
+}
+
+.balloon-flock-string {
+    fill: none;
+    stroke: rgba(255, 255, 255, 0.5);
+    stroke-width: 1;
+    stroke-linecap: round;
+    vector-effect: non-scaling-stroke;
+}
+
+/* Зелёная волна от кнопки: волосок с мягким хвостом поднимается до высоты, где забрали, и встаёт на линию уровня */
+.balloon-wash {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 128px;
+    border-top: 1px solid var(--win-text);
+    background: linear-gradient(to top, rgba(76, 195, 138, 0), rgba(76, 195, 138, 0.14));
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+}
+
+/* Лента предела: горит, пока шар в неё упёрся, потом рвётся посередине */
+.balloon-tape {
+    position: absolute;
+    bottom: calc(var(--y1) + var(--per) * 10);
+    height: 1px;
+    background: rgba(255, 255, 255, 0.9);
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+}
+
+.balloon-tape.is-left {
+    left: var(--rail-x);
+    width: calc(var(--cx) - var(--rail-x));
+    transform-origin: 0 50%;
+}
+
+.balloon-tape.is-right {
+    left: var(--cx);
+    right: 0;
+    transform-origin: 100% 50%;
+}
+
+.balloon-field[data-prize] .balloon-limit,
+.balloon-field[data-prize] .balloon-level {
+    opacity: 0;
+}
+
+/* На пределе цифры и шкала жёлтые, как от 10× в Краше, зелёная только сумма */
+.balloon-field[data-prize] .balloon-rail-fill,
+.balloon-field[data-prize] .balloon-level,
+.balloon-field[data-prize] .balloon-figure {
+    --level-hue: var(--lvl-hue);
+    --level-hue-soft: var(--lvl-hue-soft);
+}
+
+.balloon-field[data-prize] .balloon-figure {
+    color: var(--lvl-hue);
+}
+
+/* Линия уровня продолжается до края поля, как у своей ставки на графике Краша: над ней число, под ней сумма */
+.balloon-tag {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 1px;
+    visibility: hidden;
+    pointer-events: none;
+}
+
+.balloon-tag.is-shown {
+    visibility: visible;
+}
+
+.balloon-tag::before {
+    content: '';
+    position: absolute;
+    left: var(--cx);
+    right: 0;
+    top: 0;
+    bottom: 0;
+    background: linear-gradient(to right, var(--win-line), var(--win-text));
+    transform: scaleX(0);
+    transform-origin: 0 50%;
+}
+
+.balloon-tag.is-shown::before {
+    transform: none;
+    transition: transform var(--dur-slow) var(--ease);
+}
+
+.balloon-tag-sum {
+    position: absolute;
+    right: var(--space-3);
+    top: var(--space-2);
+    display: flex;
+    align-items: center;
+    gap: var(--space-1);
+    font-size: var(--fs-xl);
+    font-weight: var(--fw-medium);
+    line-height: 24px;
+    white-space: nowrap;
+    color: var(--win-text);
+    opacity: 0;
+}
+
+.balloon-tag.is-shown .balloon-tag-sum {
+    opacity: 1;
+    transition: opacity var(--dur-slow) var(--ease);
+}
+
+/* Приз: сумма посреди поля, на месте шара */
+.balloon-prize {
+    position: absolute;
+    left: var(--cx);
+    bottom: calc(var(--knot) + var(--bh) * 0.5);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--space-1);
+    white-space: nowrap;
+    transform: translate(-50%, 50%);
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+}
+
+.balloon-prize.is-shown {
+    opacity: 1;
+    visibility: visible;
+    animation: balloon-prize-in var(--dur-slow) var(--ease) backwards;
+}
+
+@keyframes balloon-prize-in {
+    from { opacity: 0; transform: translate(-50%, 50%) scale(0.86); }
+}
+
+.balloon-prize-sum {
+    display: flex;
+    align-items: center;
+    gap: 0.16em;
+    font-size: calc(var(--bw) * 0.15);
+    font-weight: var(--fw-medium);
+    line-height: 1;
+    letter-spacing: -0.02em;
+    color: var(--win-text);
+}
+
+.balloon-prize-note {
+    font-size: var(--fs-md);
+    line-height: 16px;
+    color: var(--text-2);
+}
+
+/* Забрано: на время взлёта вся клавиша зелёная с суммой, заливка растёт от нажатой «Забрать» */
+#balloon-start-btn::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background: linear-gradient(180deg, #4dbd89 0%, #41ab79 100%);
+    transform-origin: 100% 50%;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity var(--dur-slow) var(--ease);
+}
+
+#balloon-start-btn.is-taken::after {
+    opacity: 1;
+    transition: none;
+}
+
+#balloon-start-btn.is-taken:disabled {
+    color: var(--on-win);
+    box-shadow: none;
+}
+
+#balloon-start-btn.is-taken .cur {
+    --mark: var(--on-win);
+    --mark-deep: var(--win);
+    --mark-full: none;
+    --mark-solid: inline;
+    filter: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .balloon-prize.is-shown {
+        animation: none;
+    }
+
+    .balloon-tag.is-shown::before,
+    .balloon-tag.is-shown .balloon-tag-sum,
+    #balloon-start-btn::after {
+        transition: none;
+    }
+}
+
+html.perf-low .balloon-prize.is-shown {
+    animation: none;
+}
+
+html.perf-low .balloon-tag.is-shown::before,
+html.perf-low .balloon-tag.is-shown .balloon-tag-sum,
+html.perf-low #balloon-start-btn::after {
+    transition: none;
+}
+
+/* === Показатели, панель и кнопки: общие классы, своё только поведение === */
+
+/* Табло как в Минах: взятое слева и крупнее, следующий шаг и риск тише. Пока брать нечего, взгляд идёт на следующий шаг */
+.balloon-screen .balloon-next,
+.balloon-screen .balloon-chance {
+    font-size: var(--fs-lg);
+    color: var(--glass-ink-2);
+}
+
+.balloon-screen .stats-bar.is-fresh .balloon-take {
+    color: var(--glass-ink-3);
+}
+
+.balloon-screen .stats-bar.is-fresh .balloon-take .balloon-sum-mark {
+    display: none;
+}
+
+.balloon-screen .stats-bar.is-fresh .balloon-next {
+    color: var(--glass-ink);
+}
+
+.balloon-screen .balloon-sum-mark {
+    display: inline-flex;
+}
+
+/* Длинные суммы: валюта та же, знак у следующей суммы уходит первым. Класс ставит _writeBoardSums */
+.balloon-screen .stats-bar.is-tight .balloon-next .balloon-sum-mark,
+.balloon-screen .stats-bar.is-tighter .balloon-take .balloon-sum-mark {
+    display: none;
+}
+
+/* Самые узкие экраны: три колонки входят только на ступень мельче */
+@media (max-width: 340px) {
+    .balloon-screen .stats-bar .kpi-label {
+        font-size: var(--fs-xs);
+    }
+
+    .balloon-screen .balloon-take {
+        font-size: var(--fs-lg);
+    }
+
+    .balloon-screen .balloon-next,
+    .balloon-screen .balloon-chance {
+        font-size: var(--fs-base);
+    }
+}
+
+.balloon-screen .stats-bar .kpi {
+    transition: opacity var(--dur-fast) var(--ease);
+}
+
+/* Партия кончилась, итог ещё не появился: цифры тухнут и держат место, панель не пустеет до итога */
+.balloon-screen .stats-bar.is-ended .kpi,
+.balloon-screen .stats-bar.is-ended .kpi-sep {
+    opacity: 0.28;
+}
+
+/* Форма на выходе: её ведёт _flipField. Общий rise-in запустился бы заново: новая CSS-анимация в первом расчёте стиля ложится поверх leaving, форма на один-два кадра пропадает, а оба движения уходят на главный поток */
+.balloon-screen .balloon-setup-section.is-leaving {
+    animation: none;
+}
+
+/* Пустое место итога не должно давать лишний отступ в потоке */
+.balloon-result-slot:empty {
+    display: none;
+}
+
+/* Граница кнопок не двигается под пальцем, когда сумма становится длиннее */
+#balloon-pump-btn {
+    flex: 0 0 38%;
+    padding-inline: var(--space-2);
+    /* Кнопка тяжелеет вместе с шаром: нажимается глубже и дольше возвращается */
+    --key-press: calc(0.98 - 0.03 * var(--pump-heavy, 0));
+    --key-up: calc(200ms + 160ms * var(--pump-heavy, 0));
+}
+
+/* Слово и ожидание лежат друг на друге и сменяются прозрачностью: короткое ожидание не мигает текстом */
+#balloon-pump-btn .balloon-pump-text {
+    display: grid;
+    justify-items: center;
+}
+
+.balloon-pump-word,
+.balloon-pump-wait {
+    grid-area: 1 / 1;
+    transition: opacity var(--dur-fast) var(--ease);
+}
+
+.balloon-pump-wait {
+    font-size: var(--fs-base);
+    opacity: 0;
+}
+
+#balloon-pump-btn.is-waiting .balloon-pump-word {
+    opacity: 0;
+}
+
+#balloon-pump-btn.is-waiting .balloon-pump-wait {
+    opacity: 1;
+}
+
+/* Ответа пока нет: тот же тусклый тон, что у занятой кнопки, и бегущая чёрточка по нижнему краю. Нажатия теперь не считаются, и кнопка не поддаётся */
+#balloon-pump-btn.is-waiting::before {
+    opacity: 0.8;
+}
+
+#balloon-pump-btn.is-waiting:active {
+    transform: none;
+}
+
+/* Игрок уже нажал «Забрать»: кнопка гаснет, как любая выключенная */
+#balloon-pump-btn.is-waiting:disabled::before {
+    opacity: 0;
+}
+
+#balloon-pump-btn.is-waiting::after {
+    content: '';
+    position: absolute;
+    left: 0;
+    bottom: 0;
+    width: 40%;
+    height: 2px;
+    background: currentColor;
+    opacity: 0.4;
+    animation: balloon-wait-run 1200ms ease-in-out infinite;
+}
+
+@keyframes balloon-wait-run {
+    from {
+        transform: translateX(-100%);
+    }
+
+    to {
+        transform: translateX(250%);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    #balloon-pump-btn.is-waiting::after {
+        display: none;
+    }
+}
+
+html.perf-low #balloon-pump-btn.is-waiting::after {
+    display: none;
+}
+
+#balloon-cashout-btn {
+    flex: 1 1 0;
+    padding-inline: var(--space-2);
+}
+
+.balloon-live {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+}
+
+/*
+ * С первой партии всё, что двигает каждое нажатие, живёт в своём слое постоянно. Иначе на каждом шаге около двадцати слоёв создаются заново, а через 320 мс
+ * сливаются обратно, и всё поле растрируется дважды. Там, где важна чёткость при смене масштаба, только opacity: transform замораживает растр.
+ */
+.balloon-field.is-live .balloon-gloom,
+.balloon-field.is-live .balloon-table-dusk,
+.balloon-field.is-live .balloon-pool-soft,
+.balloon-field.is-live .balloon-pool-hard,
+.balloon-field.is-live .balloon-shadow::after,
+.balloon-field.is-live .balloon-flash,
+.balloon-field.is-live .balloon-figure,
+.balloon-field.is-live .balloon-figure-line {
+    will-change: opacity;
+}
+
+.balloon-field.is-live .balloon-lamp,
+.balloon-field.is-live .balloon-umbra,
+.balloon-field.is-live .balloon-shadow,
+.balloon-field.is-live .balloon-stake-shadow {
+    will-change: transform, opacity;
+}
+
+.balloon-field.is-live .balloon-pool,
+.balloon-field.is-live .balloon-limit,
+.balloon-field.is-live .balloon-rail-fill,
+.balloon-field.is-live .balloon-level,
+.balloon-field.is-live .balloon-string,
+.balloon-field.is-live .balloon-rig,
+.balloon-field.is-live .balloon-body,
+.balloon-field.is-live .balloon-gloss,
+.balloon-field.is-live .balloon-knot,
+.balloon-field.is-live .balloon-stake-pose,
+.balloon-field.is-live .balloon-tether,
+.balloon-field.is-live .balloon-roll-lines {
+    will-change: transform;
+}
+
+/* На слабых устройствах шар просто меняет размер. События на поле выключает balloon.js, как и при prefers-reduced-motion */
+html.perf-low .balloon-string,
+html.perf-low .balloon-stake-pose,
+html.perf-low .balloon-stake-shadow,
+html.perf-low .balloon-rig,
+html.perf-low .balloon-knot,
+html.perf-low .balloon-rail-fill,
+html.perf-low .balloon-figure,
+html.perf-low .balloon-rule,
+html.perf-low .balloon-level,
+html.perf-low .balloon-shadow,
+html.perf-low .balloon-shadow::after,
+html.perf-low .balloon-lamp,
+html.perf-low .balloon-umbra,
+html.perf-low .balloon-table-dusk,
+html.perf-low .balloon-pool,
+html.perf-low .balloon-pool-soft,
+html.perf-low .balloon-pool-hard,
+html.perf-low .balloon-gloom,
+html.perf-low .balloon-stake-tie,
+html.perf-low .balloon-field[data-outcome] .balloon-shadow,
+html.perf-low .balloon-field[data-outcome] .balloon-umbra,
+html.perf-low .balloon-field[data-outcome] .balloon-stake-pose,
+html.perf-low .balloon-field[data-outcome] .balloon-stake-shadow {
+    transition: none;
+}

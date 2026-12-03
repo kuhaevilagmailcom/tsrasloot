@@ -1,0 +1,1526 @@
+/* =============================================
+   MINES - стили игры под .mines-game-wrapper
+   Токены и общие элементы (каркас, панель, кнопки, итог) живут в styles.css,
+   здесь только раскладка экрана и само поле.
+
+   Цвет и материал Мин есть только внутри поля. Поле это один лист чёрного стекла
+   под одной лампой, разрезанный на плитки: закрытая ячейка лежит кусочком этого
+   листа, открытая становится лункой с алмазом или миной.
+   ============================================= */
+
+/* =============================================
+   Поле: материал
+
+   Та же карточка стекла, что панель под полем: волосок, блик на верхней кромке,
+   мягкий верхний свет. Дно темнее панели, поэтому плитки стоят на нём сами,
+   без полутьмы и подсветки.
+   ============================================= */
+
+.mines-game-wrapper .mines-grid-section {
+    --mines-gap: var(--panel-gap);
+    /* Толща плитки снизу: при нажатии лицо уходит в неё */
+    --mines-lip: 2px;
+    --mines-tile-down: translateY(var(--mines-lip)) scale(0.985);
+    /* Предметы: сторона квадрата .cell-art от ширины ячейки. У мины в квадрате ещё крышка и искра, поэтому он больше */
+    --mines-gem-size: 74%;
+    --mines-mine-size: 80%;
+    /* Что открылось само в конце партии: мельче и тише, в поле ярким остаётся только путь игрока */
+    --mines-dim-scale: 0.84;
+    --mines-gem-dim: 0.38;
+    --mines-mine-dim: 0.8;
+
+    /* Поле забирает остаток экрана и заполняет его целиком: высота плитки идёт за высотой экрана, но не меньше 44 */
+    min-height: calc(5 * 44px + 4 * var(--mines-gap) + 2 * var(--console-pad) + 2 * var(--console-rim));
+    display: flex;
+    padding: var(--console-pad);
+    border: var(--console-rim) solid transparent;
+    background:
+        radial-gradient(120% 60% at 30% 0%, rgba(255, 255, 255, 0.05), rgba(255, 255, 255, 0) 72%) padding-box,
+        linear-gradient(180deg, #0f0f0f 0%, #0b0b0b 100%) padding-box,
+        var(--glass-edge) border-box;
+    transform-origin: top;
+}
+
+/* Стекло ловит свет верхним краем, как панель под полем */
+.mines-game-wrapper .mines-grid-section::before {
+    content: '';
+    position: absolute;
+    top: calc(-1 * var(--console-rim));
+    left: var(--radius-panel);
+    right: var(--radius-panel);
+    height: 1px;
+    background: linear-gradient(90deg, rgba(255, 255, 255, 0), var(--glass-glint) 50%, rgba(255, 255, 255, 0));
+    pointer-events: none;
+}
+
+/* Сетка стоит вплотную к краю поля: столбцы плиток на одной вертикали с рядами панели под ними */
+.mines-game-wrapper .mines-grid {
+    --sheet-size: calc(100% * var(--cells) + var(--mines-gap) * (var(--cells) - 1)) calc(100% * var(--cells) + (var(--mines-gap) + var(--mines-lip)) * (var(--cells) - 1));
+    flex: 1 1 auto;
+    min-width: 0;
+    display: grid;
+    gap: var(--mines-gap);
+}
+
+/* Экран шире своей высоты: высоты поля мало, и сетка не тянется вширь, иначе предмет по ширине ячейки не влезет в её высоту */
+@media (min-aspect-ratio: 1/1) {
+    .mines-game-wrapper .mines-grid-section {
+        justify-content: center;
+    }
+
+    .mines-game-wrapper .mines-grid {
+        flex: 0 1 auto;
+        aspect-ratio: 1.12;
+    }
+}
+
+/* До старта лампа притушена: поле уже красиво, партия включает её полностью */
+.mines-game-wrapper .mines-grid-section::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: 2;
+    border-radius: calc(var(--radius-panel) - var(--console-rim));
+    background: #000;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity var(--dur-slow) var(--ease);
+}
+
+.mines-game-wrapper .mines-grid-section[data-state="idle"]::after,
+.mines-game-wrapper .mines-grid-section[data-state="loading"]::after {
+    opacity: 0.12;
+}
+
+.mines-game-wrapper .mines-grid-section[data-state="error"]::after {
+    background: var(--bg);
+    opacity: 0.72;
+}
+
+/* Поле не загрузилось: текст на месте поля, повтор на основной кнопке */
+.mines-game-wrapper .mines-field-note {
+    position: absolute;
+    inset: 0;
+    z-index: 3;
+}
+
+/* =============================================
+   Ячейка: гнездо в столе и плитка стекла над ним
+
+   Плитка собрана из готовых слоёв и в покое ничего не считает. Нажатие и ожидание
+   двигают только transform лица и opacity двух слоёв поверх него.
+   ============================================= */
+
+.mines-game-wrapper .mines-cell {
+    position: relative;
+    min-width: 0;
+    min-height: 0;
+    border-radius: var(--radius-control);
+    cursor: default;
+    touch-action: manipulation;
+}
+
+/*
+ * Один слой на ячейку в покое: плитка, когда она закрыта, лунка, когда её открыл игрок. Нажатие и ответ сервера двигают готовые
+ * картинки: соседние плитки не перерисовываются, а слои не пересобираются на каждый ход. Лунки конца партии появляются
+ * все сразу под плитками и лежат в общем слое поля: двадцать пять лишних слоёв пришлись бы на пик взрыва. Гнезда под плиткой нет:
+ * его всегда закрывает толща плитки или лунка, а фон на самой ячейке потребовал бы ещё по слою на каждую.
+ * translateZ, а не will-change: will-change отбрасывает долю пикселя, и края плиток в дробных рядах сдвигались бы.
+ */
+.mines-game-wrapper .mines-grid-section:where(:not(.is-calm)) .mines-cell > .cell-back,
+.mines-game-wrapper .mines-grid-section:where(:not(.is-calm)) .mines-cell.revealed > .cell-front {
+    transform: translateZ(0);
+}
+
+/* Плитки поверх самих ячеек: иначе область касания каждой ячейки ложится между слоями плиток и даёт ещё по пустому слою */
+.mines-game-wrapper .mines-grid-section:where(:not(.is-calm)) .mines-cell > .cell-back {
+    z-index: 1;
+}
+
+.mines-game-wrapper .mines-cell:not(.disabled) {
+    cursor: pointer;
+}
+
+/* Толща стекла: тёмный бок, светлая нитка по нижнему краю и тень на столе */
+.mines-game-wrapper .cell-back {
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    background: linear-gradient(180deg, #040404 calc(100% - 1px), #333333 100%);
+    box-shadow: 0 1px 1px rgba(0, 0, 0, 0.8), 0 4px 8px -2px rgba(0, 0, 0, 0.6);
+}
+
+/*
+ * Лицо плитки. Лист один на всё поле: плитка показывает его кусок на своём месте (--sheet-at), поэтому
+ * 25 плиток не повторяют друг друга, а открытая ячейка выбивает кусок из общего отражения.
+ * Фон по частям и без переменных в картинках: var() в сокращённой записи разбирал бы все семь слоёв заново
+ * при каждом пересчёте стиля каждой плитки и каждого клина.
+ */
+.mines-game-wrapper .cell-glass {
+    position: absolute;
+    inset: 0 0 var(--mines-lip);
+    border: 1px solid transparent;
+    border-radius: inherit;
+    background-image:
+        /* Свой блик плитки по диагонали, как на карте эталона */
+        linear-gradient(140deg, rgba(255, 255, 255, 0.095) 0%, rgba(255, 255, 255, 0.022) 26%, rgba(255, 255, 255, 0) 42%),
+        /* Отсвет снизу из толщи стекла */
+        radial-gradient(84% 18% at 64% 100%, rgba(255, 255, 255, 0.08), rgba(255, 255, 255, 0) 100%),
+        /* Стекло уходит в глубину к нижнему краю */
+        linear-gradient(168deg, rgba(0, 0, 0, 0) 30%, rgba(0, 0, 0, 0.28) 100%),
+        /* Отражение лампы: край резкий, за ним тонкий двойник от второй поверхности стекла */
+        radial-gradient(120% 84% at 8% -6%, rgba(255, 255, 255, 0.125) 0%, rgba(255, 255, 255, 0.03) 84%, rgba(255, 255, 255, 0.085) 99.4%, rgba(255, 255, 255, 0) 100%, rgba(255, 255, 255, 0) 102.4%, rgba(255, 255, 255, 0.05) 102.8%, rgba(255, 255, 255, 0) 104.2%),
+        /* Отсвет лампы снизу справа: нижний ряд не тонет */
+        radial-gradient(64% 26% at 86% 100%, rgba(255, 255, 255, 0.075), rgba(255, 255, 255, 0) 100%),
+        /* Лист: сверху светлее, к низу гаснет */
+        linear-gradient(180deg, #1d1d1d 0%, #181818 100%),
+        /* Волосок: блик сверху слева, отсвет снизу справа */
+        linear-gradient(152deg, #848484 0%, #4c4c4c 16%, #2e2e2e 44%, #282828 72%, #404040 100%);
+    background-origin: padding-box, padding-box, padding-box, border-box, border-box, border-box, border-box;
+    background-clip: padding-box, padding-box, padding-box, padding-box, padding-box, padding-box, border-box;
+    background-position: 0 0, 0 0, 0 0, var(--sheet-at), var(--sheet-at), var(--sheet-at), 0 0;
+    background-size: auto, auto, auto, var(--sheet-size), var(--sheet-size), var(--sheet-size), auto;
+    background-repeat: repeat, repeat, repeat, no-repeat, no-repeat, no-repeat, repeat;
+    box-shadow: 0 0 0 0.5px #000, inset 0 1px 0 rgba(0, 0, 0, 0.35), inset 0 2px 0 rgba(255, 255, 255, 0.04);
+    transition: transform var(--key-up) var(--ease);
+}
+
+/* Два готовых слоя поверх лица: тень нажатия и свет. Меняется только их opacity */
+.mines-game-wrapper .cell-glass::before,
+.mines-game-wrapper .cell-glass::after {
+    content: '';
+    position: absolute;
+    inset: -1px;
+    border-radius: inherit;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity var(--key-up) var(--ease);
+}
+
+.mines-game-wrapper .cell-glass::before {
+    background: #000;
+}
+
+/*
+ * Мягкое свечение от краёв это та же кривая, что у inset 0 0 16px rgba(255, 255, 255, 0.07), только четырьмя градиентами: настоящая
+ * размытая тень внутри формы стоила больше всего в растре открытия, а на старте партии их двадцать пять сразу.
+ */
+.mines-game-wrapper .cell-glass::after,
+.mines-game-wrapper .cell-wedge-light {
+    background:
+        linear-gradient(180deg, rgba(255, 255, 255, 0.035) 0, rgba(255, 255, 255, 0.0216) 4px, rgba(255, 255, 255, 0.0111) 8px, rgba(255, 255, 255, 0.0047) 12px, rgba(255, 255, 255, 0.0016) 16px, rgba(255, 255, 255, 0) 22px),
+        linear-gradient(0deg, rgba(255, 255, 255, 0.035) 0, rgba(255, 255, 255, 0.0216) 4px, rgba(255, 255, 255, 0.0111) 8px, rgba(255, 255, 255, 0.0047) 12px, rgba(255, 255, 255, 0.0016) 16px, rgba(255, 255, 255, 0) 22px),
+        linear-gradient(90deg, rgba(255, 255, 255, 0.035) 0, rgba(255, 255, 255, 0.0216) 4px, rgba(255, 255, 255, 0.0111) 8px, rgba(255, 255, 255, 0.0047) 12px, rgba(255, 255, 255, 0.0016) 16px, rgba(255, 255, 255, 0) 22px),
+        linear-gradient(270deg, rgba(255, 255, 255, 0.035) 0, rgba(255, 255, 255, 0.0216) 4px, rgba(255, 255, 255, 0.0111) 8px, rgba(255, 255, 255, 0.0047) 12px, rgba(255, 255, 255, 0.0016) 16px, rgba(255, 255, 255, 0) 22px),
+        radial-gradient(130% 80% at 30% 0%, rgba(255, 255, 255, 0.14), rgba(255, 255, 255, 0.02) 100%);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45), inset 0 0 0 1px rgba(255, 255, 255, 0.34);
+}
+
+@media (hover: hover) {
+    .mines-game-wrapper .mines-cell:not(.disabled):hover .cell-glass::after {
+        opacity: 0.35;
+    }
+}
+
+/*
+ * Нажатие: лицо сразу уходит в толщу и тускнеет. Ход пошёл на сервер, и оно там остаётся, пока ячейка не откроется.
+ * is-pressed ставит само касание, только по живой ячейке: :active на Android приходит лишь с отпусканием, а правило с :not(.disabled)
+ * пересчитывало бы лица всех плиток при каждом старте и конце партии.
+ */
+.mines-game-wrapper .mines-grid-section .mines-cell.is-pressed .cell-glass,
+.mines-game-wrapper .mines-grid-section .mines-cell.pending .cell-glass {
+    transform: var(--mines-tile-down) translateZ(0);
+    transition-duration: var(--key-down);
+}
+
+.mines-game-wrapper .mines-grid-section .mines-cell.revealed .cell-glass {
+    transform: var(--mines-tile-down);
+    transition-duration: var(--key-down);
+}
+
+.mines-game-wrapper .mines-cell.is-pressed .cell-glass::before {
+    opacity: 0.3;
+    transition-duration: var(--key-down);
+}
+
+/* Ход ушёл на сервер: плитка просто утоплена. Свет загорается, только если сервер задержался, потом дышит: обычный ответ по сети не мигает обводкой. Классы ставит mines.js */
+.mines-game-wrapper .mines-cell.pending.is-waiting .cell-glass::after {
+    opacity: 1;
+    transition-duration: var(--key-down);
+}
+
+.mines-game-wrapper .mines-cell.pending.is-breathing .cell-glass::after {
+    animation: mines-wait calc(var(--dur-slow) * 2) var(--ease) infinite alternate;
+}
+
+/* =============================================
+   Открытая ячейка
+   ============================================= */
+
+.mines-game-wrapper .cell-front {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: inherit;
+    /* Лунка: верх в тени от края плитки, пол светлее гнезда, иначе тень предмета на нём не видна */
+    background: linear-gradient(180deg, #0c0c0c 0%, #161616 100%);
+    box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.8), inset 0 0 0 1px rgba(255, 255, 255, 0.035), 0 1px 0 rgba(255, 255, 255, 0.05);
+}
+
+.mines-game-wrapper .cell-art {
+    position: relative;
+    height: 68%;
+    max-height: 100%;
+    background: center / contain no-repeat;
+}
+
+@supports (aspect-ratio: 1) {
+    .mines-game-wrapper .cell-art {
+        height: auto;
+        aspect-ratio: 1;
+    }
+}
+
+/*
+ * Собранный алмаз. Тень лежит на полу лунки: предмет приходит на неё при открытии, а не несёт с собой.
+ * Картинка в отдельном свойстве и без переменных: так она разобрана один раз на весь файл, а не на каждую открытую ячейку.
+ */
+.mines-game-wrapper .mines-cell.safe .cell-front {
+    background-image:
+        url("data:image/svg+xml,\
+<svg xmlns='http://www.w3.org/2000/svg' viewBox='-9.92 -13.92 147.84 147.84'><g fill-opacity='.1'>\
+<polygon points='14.4,52.5 29.8,27.7 52.7,20.5 84.2,21.5 102.1,30.1 113.6,55.4 64.8,115.4'/>\
+<polygon points='13.1,52.7 28.9,27.3 52.4,19.9 84.7,20.9 103.1,29.7 114.9,55.7 64.9,117.3'/>\
+<polygon points='11.8,53 28,26.9 52.1,19.4 85.2,20.4 104.1,29.4 116.2,56.1 64.9,119.2'/>\
+<polygon points='10.5,53.3 27.1,26.6 51.8,18.9 85.7,19.9 105.1,29.2 117.5,56.5 64.9,121.2'/>\
+<polygon points='9.3,53.7 26.2,26.3 51.5,18.4 86.3,19.4 106.1,28.9 118.8,56.9 64.9,123.2'/>\
+<polygon points='7.7,54.1 25.2,26 51.2,17.8 86.9,18.9 107.3,28.6 120.3,57.4 65,125.6'/>\
+<polygon points='6.2,54.5 24.1,25.6 50.8,17.2 87.5,18.3 108.5,28.3 121.9,57.9 65,128'/>\
+<polygon points='4.3,54.9 22.9,25.1 50.4,16.5 88.3,17.6 109.9,28 123.7,58.5 65,130.7'/>\
+</g></svg>"),
+        linear-gradient(180deg, #0f1418 0%, #1b242b 100%);
+    background-position: center, 0 0;
+    background-size: calc(var(--mines-gem-size) * 1.4) auto, auto;
+    background-repeat: no-repeat, repeat;
+    box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.7), inset 0 0 0 1px rgba(127, 208, 255, 0.14), 0 1px 0 rgba(255, 255, 255, 0.05);
+}
+
+/* Настоящий алмаз: вектор по assets/webm/gem.webp, файл загружает mount() в mines.js */
+.mines-game-wrapper .mines-cell.safe .cell-art,
+.mines-game-wrapper .mines-cell.game-over-gem .cell-art {
+    width: var(--mines-gem-size);
+    background-image: url(/static/assets/mines/gem.svg);
+}
+
+/* =============================================
+   Открытие алмаза
+
+   Ответ сервера это момент 0. Утопленная плитка расходится четырьмя клиньями в стенки гнезда,
+   в открывшемся ромбе горит свет, алмаз выходит из него белым и за треть секунды остывает до
+   своего цвета. Рядом загораются и гаснут блики, соседние плитки ловят свет. Слои .cell-gate и
+   .cell-fx живут только на время открытия, кладёт и убирает их _playGemOpen. Всё начинается с
+   задержкой --d: ответы, пришедшие пачкой, идут лесенкой.
+   ============================================= */
+
+/* Плитки больше нет, лунка на месте с первого кадра: её закрывают клинья */
+.mines-game-wrapper .mines-cell.safe > .cell-back {
+    display: none;
+}
+
+/* Покой: алмаз мягко светит в лунку */
+.mines-game-wrapper .mines-cell.safe .cell-front::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    background: radial-gradient(closest-side at 50% 52%, rgba(82, 186, 255, 0.26), rgba(82, 186, 255, 0.1) 62%, rgba(82, 186, 255, 0) 100%);
+    pointer-events: none;
+}
+
+.mines-game-wrapper .mines-cell.is-opening {
+    z-index: 2;
+}
+
+.mines-game-wrapper .mines-cell.is-opening .cell-front::before {
+    animation: mines-fade var(--dur-slow) var(--ease) calc(var(--d, 0ms) + var(--dur-fast)) backwards;
+}
+
+.mines-game-wrapper .cell-gate {
+    position: absolute;
+    inset: 0;
+    isolation: isolate;
+    overflow: hidden;
+    border-radius: inherit;
+    pointer-events: none;
+}
+
+/*
+ * Клин это один слой с готовой картинкой: движется и гаснет он сам, а вырез лежит внутри него и растрируется один раз,
+ * поэтому маски и отдельной поверхности на ходу нет. Свет ожидания, если он успел загореться, такой же клин поверх плитки: клинья уносят его с собой.
+ */
+.mines-game-wrapper .cell-wedge {
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    opacity: 0;
+    animation-duration: var(--dur-slow);
+    animation-timing-function: var(--ease);
+    animation-delay: var(--d, 0ms);
+    animation-fill-mode: backwards;
+}
+
+.mines-game-wrapper .cell-wedge.is-up {
+    animation-name: mines-wedge-up;
+}
+
+.mines-game-wrapper .cell-wedge.is-right {
+    animation-name: mines-wedge-right;
+}
+
+.mines-game-wrapper .cell-wedge.is-down {
+    animation-name: mines-wedge-down;
+}
+
+.mines-game-wrapper .cell-wedge.is-left {
+    animation-name: mines-wedge-left;
+}
+
+.mines-game-wrapper .cell-wedge.is-up.is-lit {
+    animation-name: mines-wedge-up-lit;
+}
+
+.mines-game-wrapper .cell-wedge.is-right.is-lit {
+    animation-name: mines-wedge-right-lit;
+}
+
+.mines-game-wrapper .cell-wedge.is-down.is-lit {
+    animation-name: mines-wedge-down-lit;
+}
+
+.mines-game-wrapper .cell-wedge.is-left.is-lit {
+    animation-name: mines-wedge-left-lit;
+}
+
+/* Тень плитки на столе лежит за краем гнезда, клинья её не показывают: незачем размывать её четыре раза на открытие */
+.mines-game-wrapper .cell-wedge > .cell-back {
+    box-shadow: none;
+}
+
+.mines-game-wrapper .cell-wedge.is-up > * {
+    clip-path: polygon(-8% -8%, 108% -8%, 50% 50%);
+}
+
+.mines-game-wrapper .cell-wedge.is-right > * {
+    clip-path: polygon(108% -8%, 108% 108%, 50% 50%);
+}
+
+.mines-game-wrapper .cell-wedge.is-down > * {
+    clip-path: polygon(108% 108%, -8% 108%, 50% 50%);
+}
+
+.mines-game-wrapper .cell-wedge.is-left > * {
+    clip-path: polygon(-8% 108%, -8% -8%, 50% 50%);
+}
+
+.mines-game-wrapper .cell-wedge-cut {
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+}
+
+/* То же место и тот же вид, что у .cell-glass::after в утопленной плитке */
+.mines-game-wrapper .cell-wedge-light {
+    position: absolute;
+    inset: 0 0 var(--mines-lip);
+    border-radius: inherit;
+    transform: var(--mines-tile-down);
+}
+
+/* Свет лежит под клиньями: сначала он виден только в щелях, потом в ромбе между ними */
+.mines-game-wrapper .cell-gate-light {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 170%;
+    aspect-ratio: 1;
+    margin: -85% 0 0 -85%;
+    border-radius: 50%;
+    background: radial-gradient(closest-side, #fff 0%, rgba(214, 243, 255, 0.82) 24%, rgba(128, 210, 255, 0.34) 54%, rgba(92, 190, 255, 0) 100%);
+    opacity: 0;
+    animation: mines-open-light var(--dur-slow) var(--ease) var(--d, 0ms);
+}
+
+/* Слой алмаза живёт, пока идёт всё открытие: он вливается в лунку уже в тишине, а не посреди счёта цифр */
+.mines-game-wrapper .mines-cell.is-opening .cell-art {
+    will-change: transform;
+    animation: mines-open-gem var(--dur-slow) var(--ease) calc(var(--d, 0ms) + 24ms) backwards;
+}
+
+.mines-game-wrapper .mines-cell.is-opening.is-mirror .cell-art {
+    animation-name: mines-open-gem-mirror;
+}
+
+/*
+ * Белый силуэт алмаза поверх него самого: при открытии он раскалён, при пересчёте на выводе вспыхивает ещё раз.
+ * Контур это внешняя грань assets/mines/gem.svg: готовая картинка вместо filter, отдельной поверхности на каждый алмаз нет.
+ */
+.mines-game-wrapper .mines-cell.is-opening .cell-art::after,
+.mines-game-wrapper .mines-cell.safe.counted .cell-art::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='11.2 7.2 105.6 105.6'><path fill='%23fff' d='M12.35 48.08L28.38 22.27L52.25 14.8L85 15.78L103.7 24.73L115.67 51.12L64.88 113.67z'/></svg>") center / contain no-repeat;
+    opacity: 0;
+    pointer-events: none;
+}
+
+.mines-game-wrapper .mines-cell.is-opening .cell-art::after {
+    animation: mines-open-glow var(--dur-slow) var(--ease) calc(var(--d, 0ms) + 24ms) backwards;
+}
+
+.mines-game-wrapper .mines-cell.safe.counted .cell-art::after {
+    animation: mines-open-glow var(--dur-slow) var(--ease) var(--count-d, 0ms);
+}
+
+/* Блики считаются от квадрата алмаза, поэтому ложатся на него при любой форме ячейки */
+.mines-game-wrapper .cell-fx {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: var(--mines-gem-size);
+    aspect-ratio: 1;
+    transform: translate(-50%, -50%);
+    pointer-events: none;
+}
+
+/* Свет выходит за ячейку: соседние плитки его ловят */
+.mines-game-wrapper .cell-halo {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 420%;
+    aspect-ratio: 1;
+    margin: -210% 0 0 -210%;
+    border-radius: 50%;
+    background: radial-gradient(closest-side, rgba(112, 200, 255, 0.5), rgba(96, 192, 255, 0.2) 46%, rgba(88, 186, 255, 0) 100%);
+    opacity: 0;
+}
+
+.mines-game-wrapper .cell-star {
+    position: absolute;
+    left: calc(var(--x) * 1%);
+    top: calc(var(--y) * 1%);
+    width: calc(var(--s) * 1%);
+    aspect-ratio: 1;
+    margin: calc(var(--s) * -0.5%) 0 0 calc(var(--s) * -0.5%);
+    background: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><defs><radialGradient id='s'><stop offset='.4' stop-color='%23fff'/><stop offset='1' stop-color='%23cfeeff'/></radialGradient></defs><polygon fill='url(%23s)' points='50,0 54.5,45.5 100,50 54.5,54.5 50,100 45.5,54.5 0,50 45.5,45.5'/></svg>") center / 100% 100% no-repeat;
+    opacity: 0;
+    animation: mines-open-star 360ms var(--ease) calc(var(--d, 0ms) + var(--t));
+}
+
+.mines-game-wrapper .cell-mote {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 7%;
+    aspect-ratio: 1;
+    margin: -3.5% 0 0 -3.5%;
+    border-radius: 50%;
+    background: #d9f3ff;
+    opacity: 0;
+}
+
+/* Мина, на которую наступили */
+.mines-game-wrapper .mines-cell.mine {
+    z-index: 1;
+}
+
+.mines-game-wrapper .mines-cell.mine .cell-front {
+    background-image:
+        url("data:image/svg+xml,\
+<svg xmlns='http://www.w3.org/2000/svg' viewBox='-61.6 -33.6 603.2 603.2'><defs><radialGradient id='s'>\
+<stop offset='.62' stop-opacity='.62'/><stop offset='.82' stop-opacity='.3'/><stop offset='1' stop-opacity='0'/>\
+</radialGradient></defs><circle cx='231' cy='306' r='226' fill='url(%23s)'/></svg>"),
+        radial-gradient(70% 60% at 50% 52%, #5c1b1e 0%, #3c1517 62%, #2a0f11 100%);
+    background-position: center, 0 0;
+    background-size: calc(var(--mines-mine-size) * 1.3) auto, auto;
+    background-repeat: no-repeat, repeat;
+    box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.5), inset 0 0 0 1px var(--loss), 0 1px 0 rgba(255, 255, 255, 0.05);
+}
+
+/* Настоящая мина: кадр 0 анимации бота, та же, что assets/webm/mines.webp */
+.mines-game-wrapper .mines-cell.mine .cell-art,
+.mines-game-wrapper .mines-cell.game-over-mine .cell-art {
+    width: var(--mines-mine-size);
+    background-image: url(/static/assets/mines/mine.svg);
+}
+
+/* Конец партии: что лежало на поле */
+.mines-game-wrapper .mines-cell.game-over-gem .cell-art {
+    opacity: var(--mines-gem-dim);
+    transform: scale(var(--mines-dim-scale));
+}
+
+.mines-game-wrapper .mines-cell.game-over-mine .cell-art {
+    opacity: var(--mines-mine-dim);
+    transform: scale(var(--mines-dim-scale));
+}
+
+/* Предмет рядом с текстом: те же файлы, размер от шрифта строки */
+.mines-game-wrapper .mines-item {
+    display: inline-block;
+    flex: none;
+    width: 1.25em;
+    height: 1.25em;
+    vertical-align: -0.25em;
+    background: center / contain no-repeat;
+}
+
+.mines-game-wrapper .mines-item-gem {
+    background-image: url(/static/assets/mines/gem.svg);
+}
+
+.mines-game-wrapper .mines-item-mine {
+    background-image: url(/static/assets/mines/mine.svg);
+}
+
+/* Старт партии: свет проходит по листу от лампы, сверху слева вниз направо */
+.mines-game-wrapper .mines-grid-section.is-starting .mines-cell:not(.revealed) .cell-glass::after {
+    animation: mines-wake var(--dur-slow) var(--ease) calc(var(--diag, 0) * 20ms) both;
+}
+
+/* Выбрано число мин: та же волна, но тише и короче, одинаковая на всех плитках. Поля партии ещё нет, поэтому ни предметов, ни выделенных ячеек. Класс снимает старт партии */
+.mines-game-wrapper .mines-grid-section.is-choosing .cell-glass::after {
+    animation: mines-choice var(--dur-slow) var(--ease) calc(var(--diag, 0) * 12ms) backwards;
+}
+
+/* Партия восстановлена: всё сразу на месте, даже короткого появления лунки при меньшем движении нет */
+.mines-game-wrapper .mines-grid-section .mines-cell.instant .cell-front {
+    animation: none;
+}
+
+/* Большой выигрыш: знаки валюты падают внутри поля и обрезаются его краем */
+.mines-game-wrapper .mines-rain {
+    position: absolute;
+    inset: 0;
+    z-index: 3;
+    overflow: hidden;
+    border-radius: inherit;
+    pointer-events: none;
+}
+
+/*
+ * Цифры идут по кадрам счёта и толкаются при каждом ходе, строка фактов переписывается. Всё это лежит своими слоями над панелью:
+ * панель и кнопка под ними не перерисовываются и не пересобираются. На плотности 1 текст в своём слое теряет субпиксельное сглаживание, там слоёв нет.
+ */
+@media (min-resolution: 1.5dppx) and (prefers-reduced-motion: no-preference) {
+    html:not(.perf-low) .mines-game-wrapper .mines-figure-big,
+    html:not(.perf-low) .mines-game-wrapper .mines-next-mult,
+    html:not(.perf-low) .mines-game-wrapper .mines-figure-sum,
+    html:not(.perf-low) .mines-game-wrapper .mines-next-sum,
+    html:not(.perf-low) .mines-game-wrapper .mines-facts,
+    html:not(.perf-low) .mines-game-wrapper .mines-cashout-line,
+    html:not(.perf-low) .mines-game-wrapper .mines-figures,
+    html:not(.perf-low) .mines-game-wrapper .mines-chance {
+        will-change: opacity;
+    }
+
+    html:not(.perf-low) .mines-game-wrapper .mines-figures,
+    html:not(.perf-low) .mines-game-wrapper .mines-facts,
+    html:not(.perf-low) .mines-game-wrapper .mines-cashout-line {
+        z-index: 1;
+    }
+
+    html:not(.perf-low) .mines-game-wrapper .mines-figures,
+    html:not(.perf-low) .mines-game-wrapper .mines-facts {
+        position: relative;
+    }
+}
+
+.mines-game-wrapper .mines-rain-mark {
+    position: absolute;
+    top: -24px;
+    display: flex;
+}
+
+.mines-game-wrapper .mines-rain.is-fading {
+    opacity: 0;
+    transition: opacity var(--dur-fast) var(--ease);
+}
+
+/* =============================================
+   Конец партии: взрыв, вывод и возврат в покой
+
+   Задержки считает mines.js: --boom момент удара, --d волна открытия, --hit-d свет на ячейке.
+   Движутся только transform и opacity, всё цветное готовыми слоями, в покое ничего не идёт.
+   ============================================= */
+
+/* Свет на дне поля, под плитками: виден в зазорах, красный от точки взрыва, зелёный от кнопки «Забрать» */
+.mines-game-wrapper .mines-field-light {
+    position: absolute;
+    inset: 0;
+    border-radius: calc(var(--radius-panel) - var(--console-rim));
+    opacity: 0;
+    pointer-events: none;
+}
+
+.mines-game-wrapper .mines-grid-section.is-blast .mines-field-light {
+    background: radial-gradient(circle var(--blast-reach) at var(--blast-x) var(--blast-y), rgba(255, 102, 74, 0.72) 0%, rgba(229, 72, 77, 0.3) 44%, rgba(229, 72, 77, 0) 100%);
+    animation: mines-glow 420ms var(--ease) var(--boom);
+}
+
+/*
+ * Стикер взрыва: собран заранее и ждёт скрытым. Размер, место и движение задаёт mines.js. В стикере семьсот узлов:
+ * пока он скрыт, они не участвуют в пересчёте стилей, переменные взрыва на нём не лежат по той же причине.
+ */
+.mines-game-wrapper .mines-blast {
+    position: absolute;
+    top: 0;
+    left: 0;
+    z-index: 4;
+    visibility: hidden;
+    content-visibility: hidden;
+    pointer-events: none;
+}
+
+.mines-game-wrapper .mines-blast.is-on {
+    visibility: visible;
+    content-visibility: visible;
+}
+
+.mines-game-wrapper .mines-blast-live {
+    position: absolute;
+    inset: 0;
+}
+
+/* Готовые кадры ждут в своих слоях за нулевой прозрачностью: в момент удара нет новых слоёв и загрузки текстуры, а невидимый слой не рисуется */
+.mines-game-wrapper .mines-blast.has-book {
+    visibility: visible;
+    content-visibility: visible;
+    opacity: 0;
+    will-change: transform, opacity;
+}
+
+.mines-game-wrapper .mines-blast.has-book .mines-blast-sheet,
+.mines-game-wrapper .mines-blast.has-book canvas {
+    will-change: transform;
+}
+
+/* Готовые кадры стикера: окно шагами встаёт на границы кадра, холст под ним шагами показывает этот кадр. Размеры и шаги задаёт mines.js */
+.mines-game-wrapper .mines-blast-sheet {
+    position: absolute;
+    top: 0;
+    left: 0;
+    overflow: hidden;
+    transform-origin: 0 0;
+}
+
+.mines-game-wrapper .mines-blast-sheet canvas {
+    position: absolute;
+    top: 0;
+    left: 0;
+    display: block;
+    transform-origin: 0 0;
+}
+
+/* Плитку над миной сдувает сразу (_blowTile), лунка уже красная */
+.mines-game-wrapper .mines-grid-section.is-blast .mines-cell.mine .cell-front {
+    animation: mines-fade var(--dur-fast) var(--ease) backwards;
+}
+
+/* Пока играет стикер, мина в нём. Настоящий предмет встаёт в лунку, когда огонь гаснет. Без стикера сразу */
+.mines-game-wrapper .mines-grid-section.is-blast .mines-cell.mine .cell-art {
+    animation: mines-mine-settle var(--dur) var(--ease) var(--mine-at, 0ms) backwards;
+}
+
+/* Стикер не доехал: удар отмечает кольцо, один раз */
+.mines-game-wrapper .mines-grid-section.is-blast:not(.is-sticker) .mines-cell.mine::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border: 2px solid var(--loss);
+    border-radius: inherit;
+    opacity: 0;
+    pointer-events: none;
+    animation: mines-ring var(--dur-slow) var(--ease);
+}
+
+/* Свет на ячейке: готовый слой поверх плитки и лунки, ярче со стороны мины */
+.mines-game-wrapper .cell-lit {
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    background: linear-gradient(var(--lit-angle, 0deg), rgba(240, 72, 58, 0.78) 0%, rgba(229, 72, 77, 0.26) 44%, rgba(229, 72, 77, 0) 84%);
+    box-shadow: inset 0 0 0 1px rgba(240, 96, 80, 0.36);
+    z-index: 2;
+    opacity: 0;
+    pointer-events: none;
+}
+
+.mines-game-wrapper .mines-grid-section.is-won .mines-field-light {
+    background: radial-gradient(130% 72% at 50% 100%, rgba(76, 195, 138, 0.42) 0%, rgba(76, 195, 138, 0.12) 56%, rgba(76, 195, 138, 0) 100%);
+    animation: mines-glow 600ms var(--ease);
+}
+
+/* Волна вывода проходит по ячейке зелёным снизу и гаснет */
+.mines-game-wrapper .cell-lit.is-won {
+    background: linear-gradient(0deg, rgba(76, 195, 138, 0.44) 0%, rgba(76, 195, 138, 0.1) 62%, rgba(76, 195, 138, 0) 100%);
+    box-shadow: inset 0 0 0 1px rgba(76, 195, 138, 0.32);
+    animation: mines-glow 520ms var(--ease) var(--hit-d, 0ms);
+}
+
+/* Забранный алмаз остаётся в зелёной кромке до новой партии */
+.mines-game-wrapper .cell-lit.is-paid {
+    background: linear-gradient(0deg, rgba(76, 195, 138, 0.2) 0%, rgba(76, 195, 138, 0.05) 72%);
+    box-shadow: inset 0 0 0 1px rgba(76, 195, 138, 0.62);
+    opacity: 1;
+    animation: mines-fade var(--dur-slow) var(--ease) var(--hit-d, 0ms) backwards;
+}
+
+.mines-game-wrapper .mines-grid-section.is-won .mines-cell.safe.counted .cell-art {
+    animation: mines-gem-paid var(--dur-slow) var(--ease) var(--count-d, 0ms);
+}
+
+/*
+ * Волна открытия: плитку сдувает по ходу волны, под ней уже лежит приглушённый предмет. Движется только плитка,
+ * её движение задаёт _blowTile: направление своё у каждой ячейки.
+ */
+.mines-game-wrapper .mines-grid-section .mines-cell.game-over-gem .cell-back,
+.mines-game-wrapper .mines-grid-section .mines-cell.game-over-mine .cell-back {
+    z-index: 1;
+}
+
+.mines-game-wrapper .mines-grid-section .mines-cell.game-over-gem .cell-front,
+.mines-game-wrapper .mines-grid-section .mines-cell.game-over-mine .cell-front,
+.mines-game-wrapper .mines-grid-section .mines-cell.game-over-gem .cell-art {
+    animation: none;
+}
+
+/* Волна прошла: плитки невидимы, их слои не нужны. Ставит _settleField */
+.mines-game-wrapper .mines-cell.is-settled > .cell-back {
+    display: none;
+}
+
+/* Другие мины на миг показываются полностью и уходят в свою приглушённую яркость: вот где они лежали */
+.mines-game-wrapper .mines-grid-section .mines-cell.game-over-mine .cell-art {
+    animation: mines-mine-found var(--dur-slow) var(--ease) var(--d, 0ms);
+}
+
+/* Пока ждут итога на панели, числа проигранной партии уже ничего не обещают */
+.mines-game-wrapper .mines-hud.is-over .mines-figures,
+.mines-game-wrapper .mines-hud.is-over .mines-chance {
+    opacity: 0.32;
+    transition: opacity var(--dur-fast) var(--ease);
+}
+
+/*
+ * Новая партия: плитки ложатся обратно диагональю от лампы поверх открытых лунок. Лунки с предметами стоят
+ * без движения и убираются уже под плитками, поэтому пустого кадра нет. Конец по времени равен MINES_CLOSE_MS.
+ */
+.mines-game-wrapper .mines-grid-section .mines-cell.is-closing .cell-back {
+    z-index: 1;
+    display: block;
+    visibility: visible;
+    animation: mines-tile-back var(--dur) var(--ease) calc(var(--diag, 0) * 16ms) backwards;
+}
+
+.mines-game-wrapper .mines-grid-section .mines-cell.is-closing .cell-glass {
+    transform: none;
+    transition: none;
+}
+
+.mines-game-wrapper .mines-grid-section .mines-cell.is-closing .cell-lit {
+    z-index: auto;
+}
+
+.mines-game-wrapper .mines-grid-section .mines-cell.is-closing .cell-front,
+.mines-game-wrapper .mines-grid-section .mines-cell.is-closing .cell-front::before,
+.mines-game-wrapper .mines-grid-section .mines-cell.is-closing .cell-front::after,
+.mines-game-wrapper .mines-grid-section .mines-cell.is-closing .cell-art,
+.mines-game-wrapper .mines-grid-section .mines-cell.is-closing .cell-art::after {
+    animation: none;
+}
+
+/* Конец партии без движения: всё сразу на месте, забранные алмазы в зелёной кромке */
+.mines-game-wrapper .mines-grid-section.is-calm .mines-cell.mine .cell-front,
+.mines-game-wrapper .mines-grid-section.is-calm .mines-cell.game-over-gem .cell-front,
+.mines-game-wrapper .mines-grid-section.is-calm .mines-cell.game-over-mine .cell-front,
+.mines-game-wrapper .mines-grid-section.is-calm .mines-cell.game-over-gem .cell-art,
+.mines-game-wrapper .mines-grid-section.is-calm .mines-cell.game-over-mine .cell-art,
+.mines-game-wrapper .mines-grid-section.is-calm .cell-lit,
+.mines-game-wrapper .mines-grid-section.is-calm .mines-field-light,
+.mines-game-wrapper .mines-grid-section.is-calm.is-won .mines-cell.safe.counted .cell-art {
+    animation: none;
+}
+
+/*
+ * Меньше движения и слабые устройства: класс ставит mines.js. Смена состояний
+ * остаётся, волн, диагонали, блика, кольца и толчка нет.
+ */
+.mines-game-wrapper .mines-grid-section.is-calm .cell-back,
+.mines-game-wrapper .mines-grid-section.is-calm .cell-glass,
+.mines-game-wrapper .mines-grid-section.is-calm .cell-glass::before,
+.mines-game-wrapper .mines-grid-section.is-calm .cell-glass::after,
+.mines-game-wrapper .mines-grid-section.is-calm::after {
+    transition: none;
+}
+
+.mines-game-wrapper .mines-grid-section.is-calm .mines-cell.revealed .cell-back,
+.mines-game-wrapper .mines-grid-section.is-calm .mines-cell.game-over-mine .cell-back,
+.mines-game-wrapper .mines-grid-section.is-calm .mines-cell.game-over-gem .cell-back {
+    display: none;
+}
+
+.mines-game-wrapper .mines-grid-section.is-calm .cell-front {
+    animation: mines-fade var(--dur-fast) var(--ease) both;
+}
+
+.mines-game-wrapper .mines-grid-section.is-calm .cell-art,
+.mines-game-wrapper .mines-grid-section.is-calm .cell-front::after,
+.mines-game-wrapper .mines-grid-section.is-calm .cell-art::after,
+.mines-game-wrapper .mines-grid-section.is-calm .mines-cell.pending .cell-glass::after {
+    animation: none;
+}
+
+/* Слабое устройство: без мягкой тени под каждой плиткой, стекло и волосок остаются */
+html.perf-low .mines-game-wrapper .cell-back {
+    box-shadow: 0 1px 0 #000;
+}
+
+/* =============================================
+   Движение поля
+   ============================================= */
+
+@keyframes mines-fade {
+    from { opacity: 0; }
+    to { opacity: 1; }
+}
+
+/* Значения прямо в кадрах: var() в кадрах браузер разбирал бы заново на каждом кадре счёта цифр */
+@keyframes mines-wedge-up {
+    from { opacity: 1; transform: none; }
+    30% { opacity: 1; }
+    62% { opacity: 0; }
+    to { opacity: 0; transform: translateY(-54%); }
+}
+
+@keyframes mines-wedge-right {
+    from { opacity: 1; transform: none; }
+    30% { opacity: 1; }
+    62% { opacity: 0; }
+    to { opacity: 0; transform: translateX(54%); }
+}
+
+@keyframes mines-wedge-down {
+    from { opacity: 1; transform: none; }
+    30% { opacity: 1; }
+    62% { opacity: 0; }
+    to { opacity: 0; transform: translateY(54%); }
+}
+
+@keyframes mines-wedge-left {
+    from { opacity: 1; transform: none; }
+    30% { opacity: 1; }
+    62% { opacity: 0; }
+    to { opacity: 0; transform: translateX(-54%); }
+}
+
+/* Свет ожидания на клине гаснет за 200 мс из 320 */
+@keyframes mines-wedge-up-lit {
+    from { opacity: 0.9; transform: none; }
+    62.5% { opacity: 0; }
+    to { opacity: 0; transform: translateY(-54%); }
+}
+
+@keyframes mines-wedge-right-lit {
+    from { opacity: 0.9; transform: none; }
+    62.5% { opacity: 0; }
+    to { opacity: 0; transform: translateX(54%); }
+}
+
+@keyframes mines-wedge-down-lit {
+    from { opacity: 0.9; transform: none; }
+    62.5% { opacity: 0; }
+    to { opacity: 0; transform: translateY(54%); }
+}
+
+@keyframes mines-wedge-left-lit {
+    from { opacity: 0.9; transform: none; }
+    62.5% { opacity: 0; }
+    to { opacity: 0; transform: translateX(-54%); }
+}
+
+@keyframes mines-open-light {
+    from { opacity: 0; transform: scale(0.18); }
+    14% { opacity: 1; }
+    to { opacity: 0; transform: none; }
+}
+
+/* Конец берётся из покоя: положение алмаза в лунке задаёт его собственное правило */
+@keyframes mines-open-gem {
+    0% { opacity: 0; transform: translateY(8%) scale(0.5) rotate(-8deg); }
+    12% { opacity: 1; }
+    46% { transform: translateY(-2%) scale(1.09) rotate(1.5deg); }
+}
+
+@keyframes mines-open-gem-mirror {
+    0% { opacity: 0; transform: translateY(8%) scale(0.5) rotate(8deg); }
+    12% { opacity: 1; }
+    46% { transform: translateY(-2%) scale(1.09) rotate(-1.5deg); }
+}
+
+@keyframes mines-open-glow {
+    from, 8% { opacity: 0.92; }
+    to { opacity: 0; }
+}
+
+@keyframes mines-open-star {
+    from { opacity: 0; transform: scale(0.2) rotate(-40deg); }
+    35% { opacity: 1; transform: none; }
+    to { opacity: 0; transform: scale(0.3) rotate(30deg); }
+}
+
+@keyframes mines-ring {
+    from { opacity: 0.9; transform: scale(0.9); }
+    to { opacity: 0; transform: scale(1.7); }
+}
+
+@keyframes mines-glow {
+    0% { opacity: 0; }
+    18% { opacity: 1; }
+    100% { opacity: 0; }
+}
+
+@keyframes mines-mine-settle {
+    from { opacity: 0; transform: scale(0.72); }
+}
+
+@keyframes mines-mine-found {
+    from { opacity: 1; transform: scale(1.08); }
+}
+
+@keyframes mines-gem-paid {
+    0% { transform: none; }
+    36% { transform: scale(1.14); }
+    100% { transform: none; }
+}
+
+@keyframes mines-tile-back {
+    from { opacity: 0; transform: scale(0.9); }
+}
+
+@keyframes mines-wake {
+    0% { opacity: 0; }
+    35% { opacity: 0.6; }
+    100% { opacity: 0; }
+}
+
+@keyframes mines-choice {
+    0% { opacity: 0; }
+    35% { opacity: 0.36; }
+    100% { opacity: 0; }
+}
+
+@keyframes mines-wait {
+    from { opacity: 1; }
+    to { opacity: 0.35; }
+}
+
+/* =============================================
+   Под полем: форма и показатели на одном месте
+   ============================================= */
+
+/* Обе панели лежат в одной ячейке, поэтому поле и кнопка не двигаются при старте */
+.mines-game-wrapper .mines-console {
+    display: grid;
+}
+
+.mines-game-wrapper .mines-console > .panel {
+    grid-area: 1 / 1;
+    min-width: 0;
+    transition: opacity var(--dur) var(--ease);
+}
+
+.mines-game-wrapper .mines-console > .panel.is-off {
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+    transition: opacity var(--dur-fast) var(--ease), visibility 0s linear var(--dur-fast);
+}
+
+/* === Настройка === */
+.mines-game-wrapper .mines-setup-section.is-inert {
+    opacity: 0.4;
+    pointer-events: none;
+}
+
+/* Семь сегментов на 304: крайние чуть уже, их цель нажатия добирает в отступ панели, у остальных шаг 44 */
+.mines-game-wrapper .mines-count-buttons .chip:first-child,
+.mines-game-wrapper .mines-count-buttons .chip:last-child {
+    flex-grow: 0.95;
+}
+
+/* Заголовок сразу в две строки: когда приходят правила, первая строка не подпрыгивает */
+.mines-game-wrapper .mines-setup-section .form-title-note {
+    min-height: 14px;
+}
+
+/* «Шанс на алмаз» входит рядом с переключателем валюты при любом числе мин только от 404 px, уже остаётся «шанс» */
+.mines-game-wrapper .mines-note-long {
+    display: none;
+}
+
+@media (min-width: 404px) {
+    .mines-game-wrapper .mines-note-long {
+        display: inline;
+    }
+}
+
+/*
+ * Табло партии. Ряды вровень с формой: лента стоит на месте быстрых сумм, цифры занимают всё, что над ней,
+ * поэтому при старте ничего не двигается и пустых мест нет. Числа и итог одной высоты.
+ */
+.mines-game-wrapper .mines-hud {
+    --mines-big: 60px;
+    --mines-big-row: 60px;
+    --mines-next: var(--fs-2xl);
+    --mines-sum-row: 28px;
+    --mines-facts-h: 20px;
+    --mines-facts-gap: var(--space-1);
+    --mines-top-h: calc(16px + var(--mines-big-row) + var(--mines-sum-row));
+    gap: 0;
+    overflow: hidden;
+}
+
+.mines-game-wrapper .mines-hud-top {
+    height: var(--mines-top-h);
+    padding: 0 var(--panel-inset);
+}
+
+/* Итог заменяет числа партии, строка фактов и лента остаются */
+.mines-game-wrapper .mines-result-slot {
+    height: 100%;
+    display: flex;
+    align-items: center;
+}
+
+.mines-game-wrapper .mines-result-slot:empty {
+    display: none;
+}
+
+.mines-game-wrapper .mines-hud.is-finished .mines-figures {
+    display: none;
+}
+
+/* Итог лежит в панели показателей: вторая карточка внутри неё не нужна, а места хватает на утку крупнее */
+.mines-game-wrapper .mines-hud .result-inline {
+    height: auto;
+    width: 100%;
+    gap: var(--space-3);
+}
+
+/* Утка идёт по кадрам на своём слое: панель и кнопка под ней не перерисовываются на каждом кадре */
+.mines-game-wrapper .mines-hud .result-inline .result-anim {
+    width: 72px;
+    height: 72px;
+    will-change: transform;
+}
+
+/*
+ * Две колонки: слева то, что уже взято, справа то, что даст следующее нажатие. Подписи, цифры и суммы стоят в одних рядах.
+ * contain: на каждом кадре счёта раскладка не выходит за этот блок. Размер у него и так не зависит от цифр: высота задана, ширина по панели.
+ */
+.mines-game-wrapper .mines-figures {
+    contain: layout size;
+    height: 100%;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-rows: 16px var(--mines-big-row) var(--mines-sum-row);
+    column-gap: var(--space-4);
+}
+
+.mines-game-wrapper .mines-figure-label {
+    font-size: var(--fs-sm);
+    line-height: 16px;
+    color: var(--glass-ink-2);
+    white-space: nowrap;
+}
+
+.mines-game-wrapper .mines-next-part {
+    justify-self: end;
+}
+
+.mines-game-wrapper .mines-figures.no-next .mines-next-part {
+    visibility: hidden;
+}
+
+/* Строка числа: по ней мерится ширина, и она получает толчок при шаге */
+.mines-game-wrapper .mines-mult-line {
+    display: inline-block;
+    transform-origin: 0 72%;
+}
+
+/* Знак множителя тише цифр, глаз сразу схватывает число */
+.mines-game-wrapper .mines-x {
+    margin-left: 0.05em;
+    font-size: 0.64em;
+    letter-spacing: 0;
+    color: var(--glass-ink-3);
+}
+
+/* Цифра растёт вместе с множителем: на первом шаге спокойная, к десяткам во всю высоту ряда. Место под неё занято заранее, рядом ничего не двигается */
+.mines-game-wrapper .mines-figure-big {
+    align-self: baseline;
+    min-width: 0;
+    font-size: calc(var(--mines-big) * var(--mines-fit, 1));
+    font-weight: var(--fw-regular);
+    line-height: var(--mines-big-row);
+    letter-spacing: -0.03em;
+    color: var(--glass-ink);
+    white-space: nowrap;
+    transform: scale(calc(0.8 + 0.2 * var(--mines-heat, 0)));
+    transform-origin: 0 72%;
+    transition: transform var(--dur-slow) var(--ease);
+}
+
+/* Пока брать нечего, цифра приглушена, взгляд идёт на первый алмаз. Он её и зажигает */
+.mines-game-wrapper .mines-figures.is-empty .mines-figure-big {
+    color: var(--glass-ink-2);
+}
+
+.mines-game-wrapper .mines-figures.is-empty .mines-next-mult {
+    color: var(--glass-ink);
+}
+
+.mines-game-wrapper .mines-next-mult {
+    align-self: baseline;
+    font-size: calc(var(--mines-next) * var(--mines-fit, 1));
+    font-weight: var(--fw-regular);
+    line-height: var(--mines-big-row);
+    letter-spacing: -0.01em;
+    color: var(--glass-ink-2);
+    white-space: nowrap;
+}
+
+.mines-game-wrapper .mines-figure-sum,
+.mines-game-wrapper .mines-next-sum {
+    align-self: baseline;
+    display: flex;
+    align-items: center;
+    gap: var(--space-1);
+    font-weight: var(--fw-medium);
+    line-height: var(--mines-sum-row);
+    white-space: nowrap;
+}
+
+.mines-game-wrapper .mines-figure-sum {
+    font-size: var(--fs-xl);
+    letter-spacing: -0.01em;
+    color: var(--glass-ink);
+}
+
+.mines-game-wrapper .mines-figures.is-empty .mines-figure-sum {
+    color: var(--glass-ink-3);
+}
+
+/* Ширина по содержимому: по ней _fitFigures видит, входят ли две суммы в ряд */
+.mines-game-wrapper .mines-figure-sum {
+    justify-self: start;
+}
+
+.mines-game-wrapper .mines-next-sum {
+    font-size: var(--fs-base);
+    color: var(--glass-ink-2);
+}
+
+/* Ставка и мины слева, шанс справа под следующим шагом */
+.mines-game-wrapper .mines-facts {
+    height: var(--mines-facts-h);
+    margin-top: var(--mines-facts-gap);
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    padding: 0 var(--panel-inset);
+    font-size: var(--fs-sm);
+    line-height: 16px;
+    color: var(--glass-ink-3);
+}
+
+.mines-game-wrapper .mines-fact {
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    gap: var(--space-1);
+    white-space: nowrap;
+}
+
+.mines-game-wrapper .mines-fact-value {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
+    color: var(--glass-ink-2);
+}
+
+/* Шанс одна строка, но он голос риска: пока шанс высокий, он тихий, когда мина вероятнее алмаза, громче всего в строке */
+.mines-game-wrapper .mines-chance {
+    margin-left: auto;
+    font-size: var(--fs-md);
+    font-weight: var(--fw-medium);
+    color: var(--glass-ink-2);
+    white-space: nowrap;
+    transform-origin: 100% 50%;
+    transition: transform var(--dur-slow) var(--ease);
+}
+
+.mines-game-wrapper .mines-hud[data-risk="tense"] .mines-chance {
+    color: var(--warn-text);
+}
+
+.mines-game-wrapper .mines-hud[data-risk="hot"] .mines-chance {
+    color: var(--warn-text);
+    transform: scale(1.16);
+}
+
+/* Партия окончена: шанс и остаток закрытых ячеек больше ничего не значат */
+.mines-game-wrapper .mines-hud.is-finished .mines-chance,
+.mines-game-wrapper .mines-hud.is-finished .mines-fact-of {
+    display: none;
+}
+
+/* Строка «Забрать N» стоит поверх кнопки сама по себе и выглядит как .btn-text: на каждом кадре счёта пересчитывается только она, кнопка и панель нет */
+.mines-game-wrapper .mines-cashout-line {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    column-gap: var(--space-1);
+    padding: 0 var(--space-4);
+    contain: layout size;
+}
+
+/* Длинная ставка на узком экране: слово уходит, числа остаются. Класс ставит _fitFigures */
+.mines-game-wrapper .mines-facts.is-tight .mines-fact-word {
+    display: none;
+}
+
+/* Лента шагов: та же полоса стекла и та же плашка выбранного, что у рядов формы. Плашка сама идёт по ленте с каждым алмазом */
+.mines-game-wrapper .mines-tape {
+    flex-shrink: 0;
+    margin-top: var(--panel-gap);
+    overflow: hidden;
+    border-radius: var(--radius-control);
+    background: var(--glass-sheen), var(--glass-well);
+    box-shadow: inset 0 0 0 1px var(--glass-rim-soft), inset 0 1px 0 var(--glass-rim-low);
+}
+
+/* Края гаснут, а первый и последний шаг в крайних положениях стоят за границей гашения: шаг обрезается только тогда, когда за ним есть куда листать */
+.mines-game-wrapper .mines-mult-preview {
+    position: relative;
+    display: flex;
+    height: var(--control-h-sm);
+    padding: 0 var(--space-3);
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scrollbar-width: none;
+    -webkit-mask-image: linear-gradient(90deg, transparent, #000 var(--space-3), #000 calc(100% - var(--space-3)), transparent);
+    mask-image: linear-gradient(90deg, transparent, #000 var(--space-3), #000 calc(100% - var(--space-3)), transparent);
+}
+
+.mines-game-wrapper .mines-mult-preview::-webkit-scrollbar {
+    display: none;
+}
+
+.mines-game-wrapper .mines-mult-step {
+    position: relative;
+    isolation: isolate;
+    flex: 1 0 auto;
+    min-width: 64px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0 var(--space-2);
+    font-size: var(--fs-md);
+    font-weight: var(--fw-medium);
+    line-height: 1;
+    color: var(--glass-ink-3);
+    white-space: nowrap;
+}
+
+/* Волосок между шагами, как у рядов формы. Рядом с плашкой его нет */
+.mines-game-wrapper .mines-mult-step + .mines-mult-step {
+    background: linear-gradient(var(--glass-rim-soft), var(--glass-rim-soft)) 0 50% / 1px 14px no-repeat;
+}
+
+.mines-game-wrapper .mines-mult-step.current,
+.mines-game-wrapper .mines-mult-step.current + .mines-mult-step,
+.mines-game-wrapper .mines-mult-step.next + .mines-mult-step {
+    background: none;
+}
+
+/* Плашка отдельным слоем: шаг меняет только прозрачность */
+.mines-game-wrapper .mines-mult-step::before {
+    content: '';
+    position: absolute;
+    z-index: -1;
+    inset: 3px;
+    border-radius: calc(var(--radius-control) - 3px);
+    background: var(--glass-key);
+    box-shadow: inset 0 0 0 1px var(--accent);
+    opacity: 0;
+    transition: opacity var(--dur-fast) var(--ease);
+}
+
+.mines-game-wrapper .mines-mult-step.done {
+    color: var(--text-4);
+}
+
+.mines-game-wrapper .mines-mult-step.current {
+    color: var(--glass-ink);
+}
+
+.mines-game-wrapper .mines-mult-step.current::before {
+    opacity: 1;
+}
+
+/* Следующий шаг уже светится тенью будущей плашки */
+.mines-game-wrapper .mines-mult-step.next {
+    color: var(--glass-ink);
+}
+
+.mines-game-wrapper .mines-mult-step.next::before {
+    background: var(--glass-rim-low);
+    box-shadow: inset 0 0 0 1px var(--glass-rim-low);
+    opacity: 1;
+}
+
+/* После партии лента только показывает путь. Вывод: зелёный шаг, на котором забрали. Взрыв: красный шаг, на котором взорвались */
+.mines-game-wrapper .mines-mult-preview[data-result] .mines-mult-step.next {
+    color: var(--glass-ink-3);
+}
+
+.mines-game-wrapper .mines-mult-preview[data-result] .mines-mult-step.next::before {
+    opacity: 0;
+}
+
+.mines-game-wrapper .mines-mult-preview[data-result="won"] .mines-mult-step.current {
+    color: var(--win-text);
+}
+
+.mines-game-wrapper .mines-mult-preview[data-result="won"] .mines-mult-step.current::before {
+    box-shadow: inset 0 0 0 1px var(--win);
+}
+
+.mines-game-wrapper .mines-mult-preview[data-result="lost"] .mines-mult-step.current {
+    color: var(--glass-ink-3);
+}
+
+.mines-game-wrapper .mines-mult-preview[data-result="lost"] .mines-mult-step.current::before {
+    opacity: 0;
+}
+
+.mines-game-wrapper .mines-mult-preview[data-result="lost"] .mines-mult-step.next {
+    color: var(--loss-text);
+}
+
+.mines-game-wrapper .mines-mult-preview[data-result="lost"] .mines-mult-step.next::before {
+    background: var(--loss-soft);
+    box-shadow: inset 0 0 0 1px var(--loss-line);
+    opacity: 1;
+}
+
+html.perf-low .mines-game-wrapper .mines-mult-preview {
+    -webkit-mask-image: none;
+    mask-image: none;
+}
+
+html.perf-low .mines-game-wrapper .mines-figure-big,
+html.perf-low .mines-game-wrapper .mines-chance,
+html.perf-low .mines-game-wrapper .mines-mult-step::before {
+    transition: none;
+}
+
+/* Для экранного чтения: итог хода одной фразой, пока счётчик бежит */
+.mines-game-wrapper .mines-sr {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+}
+
+@media (max-width: 380px) {
+    .mines-game-wrapper .mines-hud {
+        --mines-big: 52px;
+    }
+}
+
+/* Очень узкий экран: заголовок формы влезает рядом с переключателем только мельче */
+@media (max-width: 340px) {
+    .mines-game-wrapper .mines-setup-section .form-head {
+        gap: var(--space-1);
+    }
+
+    .mines-game-wrapper .mines-setup-section .form-title {
+        font-size: var(--fs-md);
+    }
+
+    .mines-game-wrapper .mines-setup-section .form-title-note {
+        font-size: var(--fs-xs);
+    }
+
+    .mines-game-wrapper .mines-hud {
+        --mines-big: 46px;
+        --mines-next: var(--fs-xl);
+    }
+}
+
+/* Низкие экраны: форма сама ниже на 18, табло ужимается с ней */
+@media (max-height: 640px) {
+    .mines-game-wrapper .mines-hud {
+        --mines-big: 48px;
+        --mines-big-row: 48px;
+    }
+}
+
+/*
+ * Низкий экран: форма и поле с ячейками 44 не входят вместе. Поле ужимается до настройки,
+ * там по нему не нажимают, а в партии показатели занимают только своё место, и поле растёт
+ * до полного размера. Переход рисует _flipField в mines.js. Числа и итог одной высоты,
+ * поэтому в конце партии поле не двигается.
+ */
+@media (max-height: 604px) {
+    .mines-game-wrapper .game-body > .mines-grid-section {
+        min-height: 218px;
+    }
+
+    .mines-game-wrapper .mines-console > .panel.is-off {
+        display: none;
+    }
+
+    .mines-game-wrapper .mines-hud {
+        --mines-big: 40px;
+        --mines-big-row: 40px;
+        --mines-next: var(--fs-xl);
+        --mines-sum-row: 24px;
+        --mines-facts-h: 18px;
+        --mines-facts-gap: 2px;
+    }
+
+    .mines-game-wrapper .mines-figure-sum {
+        font-size: var(--fs-lg);
+    }
+
+    .mines-game-wrapper .mines-next-sum {
+        font-size: var(--fs-md);
+    }
+
+    .mines-game-wrapper .mines-hud .result-inline .result-anim {
+        width: 56px;
+        height: 56px;
+    }
+}

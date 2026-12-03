@@ -11,6 +11,7 @@ from aiohttp import web
 from telegram import LabeledPrice
 import database
 import arcade
+import advance
 from config import TELEGRAM_TOKEN
 
 
@@ -37,7 +38,7 @@ def authenticate(init_data: str):
 
 @web.middleware
 async def auth(request, handler):
-    if request.path.startswith('/api/'):
+    if request.path.startswith('/api/') and not advance.owns(request.path):
         request['user'] = authenticate(request.headers.get('X-Telegram-Init-Data', ''))
         if not request['user']:
             raise web.HTTPUnauthorized()
@@ -96,7 +97,11 @@ async def start(application):
     app.router.add_get('/api/recent-wins', recent_wins)
     async def index(request):
         return web.FileResponse(os.path.join(os.path.dirname(__file__), 'web', 'index.html'))
-    app.router.add_get('/', index)
+    app.router.add_get('/legacy', index)
+    engine = advance.Engine(os.getenv('ADVANCE_DB_PATH', database.DB_NAME + '.advance.sqlite3'), authenticate, application.bot,
+                            advance.admin_ids_from_env(), os.getenv('ADVANCE_ENABLE_REAL_GIFTS') == '1')
+    advance.register(app, engine)
+    application.bot_data['advance_engine'] = engine
     async def health(request):
         return web.json_response({'status': 'ok'})
     app.router.add_get('/healthz', health)
