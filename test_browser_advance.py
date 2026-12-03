@@ -1,5 +1,6 @@
 """Optional local Chrome smoke test. Uses synthetic Telegram initData and a temporary DB."""
 import asyncio
+import base64
 import json
 import os
 import subprocess
@@ -53,6 +54,12 @@ def browser(port,profile):
             result=cmd("Runtime.evaluate",{"expression":expression,"returnByValue":True})
             if "exceptionDetails" in result:raise RuntimeError(result["exceptionDetails"].get("text"))
             return result.get("result",{}).get("value")
+        def capture(name):
+            target=os.getenv('LOOT_SCREENSHOT_DIR')
+            if target:
+                path=Path(target);path.mkdir(parents=True,exist_ok=True)
+                shot=cmd('Page.captureScreenshot',{'format':'png','fromSurface':True})
+                (path/(name+'.png')).write_bytes(base64.b64decode(shot['data']))
         def wait(expr,seconds=15):
             end=time.monotonic()+seconds
             while time.monotonic()<end:
@@ -86,12 +93,33 @@ def browser(port,profile):
                 # The dock may scroll inside its own console on extremely short screens; it must be reachable.
                 reachable=evaluate("""(()=>{const c=document.querySelector('.game-console'),d=c?.querySelector('.game-dock');if(!d)return true;c.scrollTop=c.scrollHeight;const r=d.getBoundingClientRect(),b=c.getBoundingClientRect();return r.bottom<=Math.min(b.bottom,innerHeight)+2&&r.top>=b.top-2})()""")
                 assert reachable,(g,width,height,"dock clipped")
+                if g=='mines':
+                    # Check the full server range, not just the short original preset list.
+                    evaluate("app.currentGame._applyConfig({...app.currentGame.config,mines_options:Array.from({length:24},(_,i)=>i+1)});app.currentGame.minesCount=24;app.currentGame._updateMinesCountButtons()")
+                    counts=evaluate("""(()=>{const row=document.querySelector('#mines-count-buttons'),buttons=[...row.querySelectorAll('button')],r=row.getBoundingClientRect(),a=buttons.find(b=>b.classList.contains('active')).getBoundingClientRect();return {min:Math.min(...buttons.map(b=>b.getBoundingClientRect().width)),inside:a.left>=r.left-1&&a.right<=r.right+1}})()""")
+                    assert counts['min']>=44 and counts['inside'],(width,height,counts)
+                    capture(f'mines-setup-{width}')
+                if g=='crash':
+                    # Font/HUD geometry may change without the canvas dimensions changing.
+                    evaluate("document.querySelector('#crash-hud').style.setProperty('--figure-size','72px');app.currentGame.resizeCanvas()")
+                    spacing=evaluate("""(()=>{const g=app.currentGame,scene=g._scene,bets=g.userBets;g._scene='flight';g.userBets=[{bet_id:'layout-test',status:'won',cashout_multiplier:1.32,won_amount:660,currency:'stars'}];g._syncMarks(false);const result={hud:document.querySelector('#crash-hud').getBoundingClientRect().bottom,marks:document.querySelector('.crash-tag').getBoundingClientRect().top};g._scene=scene;g.userBets=bets;return result})()""")
+                    assert spacing['marks']>=spacing['hud']+7,(width,height,spacing)
+                    capture(f'crash-cashout-{width}')
+                    evaluate("document.querySelector('#crash-hud').style.removeProperty('--figure-size');app.currentGame._syncMarks(false);app.currentGame.resizeCanvas()")
             cmd("Emulation.setDeviceMetricsOverride",{"width":390,"height":844,"deviceScaleFactor":1,"mobile":True})
             print("PASS Chrome "+g+" mounted and dock reachable at 4 viewport sizes",flush=True)
             if g=="mines":
                 wait("!document.querySelector('#mines-action-btn').disabled")
                 evaluate("document.querySelector('#mines-action-btn').click()")
                 wait("app.currentGame?.phase==='playing'")
+                for width,height in ((390,844),(375,667),(360,568),(320,480)):
+                    cmd("Emulation.setDeviceMetricsOverride",{"width":width,"height":height,"deviceScaleFactor":1,"mobile":True})
+                    time.sleep(.4)
+                    evaluate("window.dispatchEvent(new Event('resize'))")
+                    spacing=evaluate("""(()=>{const f=document.querySelector('#mines-figures'),p=document.querySelector('#mines-payout'),n=document.querySelector('#mines-next-sum'),facts=document.querySelector('#mines-facts'),t=document.querySelector('.mines-tape');return {payout:p.getBoundingClientRect().bottom,next:n.getBoundingClientRect().bottom,facts:facts.getBoundingClientRect().top,tape:t.getBoundingClientRect().top,factsBottom:facts.getBoundingClientRect().bottom,overflow:f.scrollWidth-f.clientWidth}})()""")
+                    assert max(spacing['payout'],spacing['next'])<=spacing['facts']+1 and spacing['tape']>=spacing['factsBottom']+7 and spacing['overflow']<=1,(width,height,spacing)
+                    capture(f'mines-playing-{width}')
+                cmd("Emulation.setDeviceMetricsOverride",{"width":390,"height":844,"deviceScaleFactor":1,"mobile":True})
                 print("PASS Chrome Mines start from visible action button",flush=True)
         evaluate("app.navigate('contest')")
         wait("app.currentRoute==='contest'")

@@ -65,19 +65,23 @@
     left: var(--space-4);
     right: var(--space-4);
     z-index: 2;
-    height: calc(var(--figure-line) + 48px);
-    contain: layout size style;
+    display: grid;
+    grid-template-rows: 20px var(--figure-line) auto;
+    gap: 4px;
+    height: auto;
+    contain: layout style;
     pointer-events: none;
 }
 
 /* Низкое поле: графику нужно место, цифра мельче, строки под ней нет. Класс ставит resizeCanvas */
 .crash-game-wrapper .crash-field.is-short .crash-hud {
     --figure-size: clamp(44px, 14vw, 56px);
-    height: calc(var(--figure-line) + 22px);
+    grid-template-rows: 20px var(--figure-line);
+    gap: 2px;
 }
 
 .crash-game-wrapper .crash-field.is-short .crash-figure {
-    margin-top: 2px;
+    margin-top: 0;
 }
 
 .crash-game-wrapper .crash-field.is-short .crash-hud-note {
@@ -160,7 +164,7 @@
     align-items: baseline;
     gap: var(--space-3);
     height: var(--figure-line);
-    margin-top: var(--space-1);
+    margin-top: 0;
     font-size: var(--figure-size);
     line-height: var(--figure-line);
     font-weight: var(--fw-medium);
@@ -274,7 +278,7 @@
 /* Строка под цифрой: с чем её сравнивать */
 .crash-game-wrapper .crash-hud-note {
     height: var(--space-5);
-    margin-top: var(--space-1);
+    margin-top: 0;
     font-size: var(--fs-md);
     line-height: var(--space-5);
     color: var(--text-3);

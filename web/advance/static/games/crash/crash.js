@@ -2405,16 +2405,17 @@ class CrashGame {
 
         const dpr = this._canvasDpr();
         const geo = this._geo;
-        if (!force && geo && geo.width === width && geo.height === height && geo.dpr === dpr) return;
+        const { bottom, underHud } = GRAPH.PLOT;
+        const hud = field.querySelector('.crash-hud');
+        const top = Math.ceil(hud.offsetTop + hud.offsetHeight + Math.max(8, underHud));
+        this.elements.marks.style.paddingTop = `${top}px`;
+        if (!force && geo && geo.width === width && geo.height === height && geo.dpr === dpr && geo.plot.top === top) return;
 
         canvas.width = Math.round(width * dpr);
         canvas.height = Math.round(height * dpr);
         this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-        const { bottom, underHud } = GRAPH.PLOT;
-        const hud = field.querySelector('.crash-hud');
         const foot = parseFloat(getComputedStyle(field).getPropertyValue('--crash-foot')) || 0;
-        const top = hud.offsetTop + hud.offsetHeight + underHud;
         const base = height - foot - bottom;
         const gridGap = Math.min(GRAPH.GRID_GAP_MAX, Math.max(GRAPH.GRID_GAP_MIN, Math.max(1, base - top) / GRAPH.GRID_LINES));
         const box = flightBox(width);

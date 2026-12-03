@@ -1056,10 +1056,23 @@ html.perf-low .mines-game-wrapper .cell-back {
     pointer-events: none;
 }
 
-/* Семь сегментов на 304: крайние чуть уже, их цель нажатия добирает в отступ панели, у остальных шаг 44 */
-.mines-game-wrapper .mines-count-buttons .chip:first-child,
-.mines-game-wrapper .mines-count-buttons .chip:last-child {
-    flex-grow: 0.95;
+/* Сервер может вернуть все 24 значения: сохраняем размер кнопок и листаем ряд. */
+.mines-game-wrapper .mines-count-buttons {
+    overflow-x: auto;
+    overflow-y: hidden;
+    overscroll-behavior-x: contain;
+    scrollbar-width: none;
+    scroll-padding-inline: 4px;
+}
+
+.mines-game-wrapper .mines-count-buttons::-webkit-scrollbar {
+    display: none;
+}
+
+.mines-game-wrapper .mines-count-buttons .chip {
+    flex: 1 0 44px;
+    min-width: 44px;
+    height: 40px;
 }
 
 /* Заголовок сразу в две строки: когда приходят правила, первая строка не подпрыгивает */
@@ -1089,13 +1102,14 @@ html.perf-low .mines-game-wrapper .cell-back {
     --mines-sum-row: 28px;
     --mines-facts-h: 20px;
     --mines-facts-gap: var(--space-1);
-    --mines-top-h: calc(16px + var(--mines-big-row) + var(--mines-sum-row));
+    --mines-top-h: calc(16px + var(--mines-big-row) + var(--mines-sum-row) + 8px);
     gap: 0;
     overflow: hidden;
 }
 
 .mines-game-wrapper .mines-hud-top {
     height: var(--mines-top-h);
+    flex-shrink: 0;
     padding: 0 var(--panel-inset);
 }
 
@@ -1139,6 +1153,7 @@ html.perf-low .mines-game-wrapper .cell-back {
     grid-template-columns: minmax(0, 1fr) auto;
     grid-template-rows: 16px var(--mines-big-row) var(--mines-sum-row);
     column-gap: var(--space-4);
+    row-gap: 4px;
 }
 
 .mines-game-wrapper .mines-figure-label {
@@ -1241,7 +1256,8 @@ html.perf-low .mines-game-wrapper .cell-back {
     margin-top: var(--mines-facts-gap);
     display: flex;
     align-items: center;
-    gap: var(--space-3);
+    gap: var(--space-2);
+    min-width: 0;
     padding: 0 var(--panel-inset);
     font-size: var(--fs-sm);
     line-height: 16px;
@@ -1310,7 +1326,7 @@ html.perf-low .mines-game-wrapper .cell-back {
 /* Лента шагов: та же полоса стекла и та же плашка выбранного, что у рядов формы. Плашка сама идёт по ленте с каждым алмазом */
 .mines-game-wrapper .mines-tape {
     flex-shrink: 0;
-    margin-top: var(--panel-gap);
+    margin-top: max(8px, var(--panel-gap));
     overflow: hidden;
     border-radius: var(--radius-control);
     background: var(--glass-sheen), var(--glass-well);

@@ -2204,6 +2204,13 @@ class MinesGame {
             const active = parseInt(btn.dataset.count) === this.minesCount;
             btn.classList.toggle('active', active);
             btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+            if (active) {
+                const row = this.elements.countButtons;
+                const left = btn.offsetLeft - row.offsetLeft;
+                if (left < row.scrollLeft || left + btn.offsetWidth > row.scrollLeft + row.clientWidth) {
+                    row.scrollLeft = left - (row.clientWidth - btn.offsetWidth) / 2;
+                }
+            }
         });
         if (this.elements.countDisplay && this.config) {
             // Отклик на выбор: шанс первого хода. Множитель сервер отдаёт только на старте
