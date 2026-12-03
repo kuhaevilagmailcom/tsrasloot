@@ -29,12 +29,17 @@ async def prepare_database(path):
             raise ValueError("Invalid closed environment marker")
     database.DB_NAME=str(path)
     await database.init_db()
+    with closing(sqlite3.connect(path,timeout=10)) as db, db:
+        db.execute("BEGIN IMMEDIATE")
+        db.execute("CREATE TABLE IF NOT EXISTS closed_welcome_grants(user_id INTEGER PRIMARY KEY)")
+        db.execute("UPDATE users SET balance=MAX(COALESCE(balance,0),?) WHERE NOT EXISTS (SELECT 1 FROM closed_welcome_grants g WHERE g.user_id=users.user_id)",(advance.WELCOME_BALANCE,))
+        db.execute("INSERT OR IGNORE INTO closed_welcome_grants(user_id) SELECT user_id FROM users")
     return path
 
 async def ensure_user(uid):
-    async with aiosqlite.connect(database.DB_NAME) as db:
-        await db.execute("INSERT OR IGNORE INTO users(user_id,balance) VALUES(?,0)",(uid,))
-        await db.commit()
+    with closing(sqlite3.connect(database.DB_NAME,timeout=10)) as db, db:
+        db.execute("BEGIN IMMEDIATE")
+        advance.ensure_closed_balance(db,uid)
 
 async def start(application, path, *, admins=ADMIN_IDS, auth=authenticate, clock=None):
     path=await prepare_database(path)
@@ -55,7 +60,7 @@ def private_admin(update):
     return bool(update.effective_user and update.effective_chat and update.effective_chat.type=="private" and update.effective_user.id in ADMIN_IDS)
 
 async def home(update,context):
-    if not private_admin(update): return
+    if not update.effective_user or not update.effective_chat or update.effective_chat.type!="private": return
     uid=update.effective_user.id
     await ensure_user(uid)
     value=await database.get_user_balance(uid)
