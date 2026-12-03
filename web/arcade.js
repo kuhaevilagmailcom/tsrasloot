@@ -1,15 +1,16 @@
 const games = {
-  orbit: ['Орбита', 'Забери звёзды до потери сигнала', '◉', '#a8d7ff'],
-  vault: ['Сейф', 'Открой сектора без ловушек', '▧', '#dcff69'],
-  summit: ['Вершина', 'Выбирай маршрут на каждом ярусе', '▲', '#ffbc91'],
-  pressure: ['Давление', 'Повышай давление и успей остановиться', '◌', '#fea7e1'],
-  curling: ['Кёрлинг', 'Выбери мишень и запусти камень', '◎', '#a8f4dc'],
-  tide: ['Прилив', 'Выбери глубину сигнала', '≈', '#c4afff']
+  orbit: ['Орбита', 'Забери звёзды до потери сигнала', '#a8d7ff'],
+  vault: ['Сейф', 'Открой сектора без ловушек', '#dcff69'],
+  summit: ['Вершина', 'Выбирай маршрут на каждом ярусе', '#ffbc91'],
+  pressure: ['Давление', 'Повышай давление и успей остановиться', '#fea7e1'],
+  curling: ['Кёрлинг', 'Выбери мишень и запусти камень', '#a8f4dc'],
+  tide: ['Прилив', 'Выбери глубину сигнала', '#c4afff']
 };
 const tg = window.Telegram?.WebApp;
 const content = document.querySelector('#content');
 const modal = document.querySelector('#deposit');
 const alertBox = document.querySelector('#alert');
+const number = new Intl.NumberFormat('ru-RU', {maximumFractionDigits: 2});
 let page = 'lobby', selected, round, busy = false, timerBusy = false;
 tg?.ready();
 tg?.expand();
@@ -31,11 +32,115 @@ function balance(value) {
   document.querySelector('#balance').textContent = value;
 }
 
+function artwork(game) {
+  return '<canvas class="art" width="360" height="270" data-art="' + game + '" aria-hidden="true"></canvas>';
+}
+
+function drawArt(container) {
+  for (const canvas of container.querySelectorAll('canvas[data-art]')) {
+    const game = canvas.dataset.art;
+    const ctx = canvas.getContext('2d');
+    const tint = games[game][2];
+    ctx.scale(2, 2);
+    ctx.translate(90, 68);
+    const metal = ctx.createLinearGradient(-40, -42, 44, 58);
+    metal.addColorStop(0, '#fff3ff');
+    metal.addColorStop(.24, tint);
+    metal.addColorStop(.62, '#59508a');
+    metal.addColorStop(1, '#1b1934');
+    function ellipse(x, y, rx, ry, fill, angle = 0) {
+      ctx.beginPath();
+      ctx.ellipse(x, y, rx, ry, angle, 0, Math.PI * 2);
+      ctx.fillStyle = fill;
+      ctx.fill();
+    }
+    function polygon(points, fill) {
+      ctx.beginPath();
+      points.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y));
+      ctx.closePath();
+      ctx.fillStyle = fill;
+      ctx.fill();
+    }
+    ellipse(4, 44, 56, 12, '#100b2b70');
+    const sparks = [[-53,-28,3],[-37,-52,2],[49,-37,4],[62,17,2],[-61,19,2]];
+    for (const [x, y, size] of sparks) {
+      polygon([[x,y-size*2],[x+size,y],[x,y+size*2],[x-size,y]], tint);
+    }
+    if (game === 'orbit') {
+      ctx.rotate(-.43);
+      const trail = ctx.createLinearGradient(-69, 0, 0, 0);
+      trail.addColorStop(0, '#ad79ff00');
+      trail.addColorStop(1, '#e1aeff');
+      polygon([[-82,18],[-13,-11],[13,13],[-73,27]], trail);
+      ellipse(12, 4, 48, 10, '#c392ff', -.2);
+      ellipse(12, -9, 22, 16, '#9deaff');
+      ellipse(12, -11, 16, 11, '#ddf7ff');
+      ellipse(10, 4, 48, 7, metal, -.2);
+      for (let x = -17; x <= 34; x += 16) ellipse(x, 8, 3, 2, '#fffccc');
+    } else if (game === 'vault') {
+      polygon([[-43,-20],[-11,-47],[46,-36],[49,23],[16,47],[-43,34]], metal);
+      polygon([[-43,-20],[14,-12],[49,-36],[46,-36],[-11,-47]], '#defd9d');
+      polygon([[14,-12],[49,-36],[49,23],[16,47]], '#50436c');
+      ellipse(-12, 9, 18, 19, '#302747');
+      ellipse(-12, 9, 12, 13, tint);
+      ellipse(-12, 9, 4, 4, '#362749');
+    } else if (game === 'summit') {
+      polygon([[-60,43],[-17,-36],[3,-12],[23,-55],[59,42]], metal);
+      polygon([[-17,-36],[-32,-9],[-18,-14],[-9,-7],[3,-12]], '#ffdede');
+      polygon([[23,-55],[9,-26],[22,-33],[29,-18],[37,-18]], '#fff1d2');
+      polygon([[23,-55],[35,43],[59,42]], '#b27289');
+    } else if (game === 'pressure') {
+      ellipse(0, 0, 41, 43, metal);
+      ellipse(0, 0, 32, 34, '#272047');
+      ctx.strokeStyle = '#ffc3ec';
+      ctx.lineWidth = 5;
+      ctx.beginPath(); ctx.arc(0, 0, 24, .82 * Math.PI, 2.15 * Math.PI); ctx.stroke();
+      polygon([[-5,4],[16,-20],[4,7]], '#ffe8f9');
+      ellipse(0, 3, 6, 6, tint);
+    } else if (game === 'curling') {
+      ellipse(4, 33, 59, 21, '#85daca', -.12);
+      ellipse(5, 33, 43, 14, '#323d70', -.12);
+      ellipse(5, 33, 27, 8, '#b8ffed', -.12);
+      ellipse(-4, 4, 30, 21, metal, -.17);
+      ellipse(-6, -6, 28, 12, '#b89fff', -.17);
+      polygon([[-17,-12],[-4,-27],[12,-24],[10,-17],[-2,-16],[-8,-7]], '#f9fffd');
+    } else {
+      for (let i = 3; i >= 0; i--) {
+        ellipse(0, 26 + i * 5, 53 - i * 6, 13 - i * 2, i % 2 ? '#725fe8' : '#89aaff');
+      }
+      polygon([[0,-47],[-24,-11],[-20,14],[1,24],[25,8],[21,-16]], metal);
+      polygon([[0,-47],[1,24],[25,8],[21,-16]], '#8771dc');
+      polygon([[0,-32],[-12,-11],[0,-4],[11,-12]], '#f5edff');
+    }
+  }
+}
+
+async function showWins(section) {
+  if (!tg?.initData) return;
+  try {
+    const [hero, ...rows] = await api('/api/recent-wins');
+    if (!hero || !section.isConnected) return;
+    section.innerHTML = '<div class="win-feature"><div><strong>+' + number.format(hero.payout) +
+      ' ★</strong><small>' + games[hero.game][0] + ' · ставка ' + number.format(hero.bet) + ' ★</small></div>' +
+      artwork(hero.game) + '</div><ul class="history">' + rows.map(row =>
+        '<li><b>' + games[row.game][0] + '</b><strong>+' + number.format(row.payout) +
+        ' ★</strong></li>').join('') + '</ul>';
+    drawArt(section);
+  } catch {
+    section.textContent = 'Лента выигрышей временно недоступна.';
+  }
+}
+
 function lobby() {
-  content.innerHTML = '<div class="hero"><p>Клуб LOOT STARS</p><h1>Звёздная<br>аркада</h1></div><div class="grid">' +
-    Object.entries(games).map(([id,[name, desc, mark, color]]) =>
-      '<button class="tile" data-game="' + id + '" style="--color:' + color + '"><span aria-hidden="true">' +
-      mark + '</span><b>' + name + '</b><small>' + desc + '</small></button>').join('') + '</div>';
+  content.innerHTML = '<div class="hero"><p>Главная игра</p><h1>Выход на орбиту</h1>' +
+    '<button class="primary" data-game="orbit">Открыть игру</button>' + artwork('orbit') +
+    '</div><h2 class="lobby-heading">Игровой зал</h2><div class="grid">' +
+    Object.entries(games).map(([id,[name, desc, color]]) =>
+      '<button class="tile" data-game="' + id + '" style="--color:' + color + '">' + artwork(id) +
+      '<b>' + name + '</b><small>' + desc + '</small></button>').join('') +
+    '</div><h2 class="lobby-heading">Последние выигрыши</h2><div id="wins" class="panel wins">Здесь появятся выигрыши игроков.</div>';
+  drawArt(content);
+  showWins(content.querySelector('#wins'));
   if (round?.payout === null) {
     content.insertAdjacentHTML('afterbegin', '<button class="primary" data-game="' + round.game + '">Продолжить раунд</button>');
   }
@@ -43,10 +148,10 @@ function lobby() {
 
 function gameView() {
   const game = selected;
-  const [name, desc, mark, color] = games[game];
+  const [name, desc] = games[game];
   const current = round?.game === game ? round : null;
   const active = current?.payout === null;
-  let board = '<div class="meter" style="color:' + color + '">' + mark + '</div>';
+  let board = '<div class="game-art">' + artwork(game) + '</div>';
   if (game === 'vault') {
     board = '<div class="board">' + Array.from({length:25}, (_, i) => {
       const open = current?.opened.includes(i);
@@ -54,7 +159,9 @@ function gameView() {
         (open || !active ? 'disabled' : '') + (open ? ' class="open">◆' : '>·') + '</button>';
     }).join('') + '</div>';
   }
-  if (game === 'orbit' && active) board = '<div class="meter" id="multiplier">1,00×</div>';
+  if (game === 'orbit' && active) {
+    board = '<div class="meter" id="multiplier">Старт…</div>' + board;
+  }
   let controls = '';
   if (active) {
     if (game === 'summit') controls = '<p>Ярус ' + (current.opened.length + 1) + ' / 10</p><div class="row">' +
@@ -76,6 +183,7 @@ function gameView() {
   }
   content.innerHTML = '<button data-page="lobby">‹ Аркада</button><h1 class="game-title">' + name +
     '</h1><p class="muted">' + desc + '</p><div class="panel">' + board + '</div><div class="panel">' + controls + '</div>';
+  drawArt(content);
 }
 
 async function action(body) {

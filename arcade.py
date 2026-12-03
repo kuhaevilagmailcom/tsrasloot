@@ -152,3 +152,12 @@ async def history(uid):
         db.row_factory = aiosqlite.Row
         cursor = await db.execute('SELECT game, bet, payout FROM arcade_rounds WHERE uid=? AND payout IS NOT NULL ORDER BY id DESC LIMIT 25', (uid,))
         return [dict(row) for row in await cursor.fetchall()]
+
+
+async def recent_wins():
+    async with aiosqlite.connect(database.DB_NAME) as db:
+        db.row_factory = aiosqlite.Row
+        cursor = await db.execute(
+            'SELECT game, bet, payout FROM arcade_rounds WHERE payout > bet ORDER BY id DESC LIMIT 5'
+        )
+        return [dict(row) for row in await cursor.fetchall()]

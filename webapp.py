@@ -87,9 +87,13 @@ async def start(application):
     async def history(request):
         return web.json_response(await arcade.history(request['user']['id']))
 
+    async def recent_wins(request):
+        return web.json_response(await arcade.recent_wins())
+
     app.router.add_get('/api/game', game)
     app.router.add_post('/api/game', game)
     app.router.add_get('/api/history', history)
+    app.router.add_get('/api/recent-wins', recent_wins)
     async def index(request):
         return web.FileResponse(os.path.join(os.path.dirname(__file__), 'web', 'index.html'))
     app.router.add_get('/', index)
