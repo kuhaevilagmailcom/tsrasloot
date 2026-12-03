@@ -43,13 +43,7 @@ except (ValueError, TypeError):
     MAX_BET = 100000
     print("⚠️ MAX_BET установлен в значение по умолчанию: 100000")
 
-try:
-    MIN_WITHDRAWAL = int(os.getenv("MIN_WITHDRAWAL", 500))
-    if MIN_WITHDRAWAL < 1:
-        raise ValueError("MIN_WITHDRAWAL должен быть больше 0")
-except (ValueError, TypeError):
-    MIN_WITHDRAWAL = 500
-    print("⚠️ MIN_WITHDRAWAL установлен в значение по умолчанию: 500")
+MIN_WITHDRAWAL = 100
 
 # Настройки для VIP-статуса
 try:

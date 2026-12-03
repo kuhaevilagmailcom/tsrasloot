@@ -20,10 +20,10 @@ async def init():
 
 async def create(user_id, request_key, amount, method, details):
     if (type(user_id) is not int or user_id < 1 or type(amount) is not int or
-            not 1 <= amount < 2**63 or not isinstance(request_key, str) or
+            not 100 <= amount < 2**63 or not isinstance(request_key, str) or
             not 8 <= len(request_key) <= 128 or not isinstance(method, str) or
             not 1 <= len(method) <= 50 or not isinstance(details, str) or not 1 <= len(details) <= 500):
-        raise ValueError("Проверьте сумму и способ вывода")
+        raise ValueError("Минимальный вывод 100 ⭐. Проверьте сумму и способ вывода")
     async with aiosqlite.connect(database.DB_NAME, timeout=30) as db:
         db.row_factory = aiosqlite.Row
         await db.execute("BEGIN IMMEDIATE")

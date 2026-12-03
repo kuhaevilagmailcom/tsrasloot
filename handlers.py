@@ -830,11 +830,11 @@ async def show_bonuses(update: Update, context: ContextTypes.DEFAULT_TYPE) -> in
     
     if can_claim_daily:
         text += "✅ <b>Ежедневный бонус</b> - доступен\n"
-        text += "💰 Размер: 3-5 ⭐ (зависит от VIP уровня)\n"
+        text += "💰 Размер: 1 ⭐\n"
         text += "⏰ Обновляется каждые 24 часа\n\n"
     else:
         text += "⏳ <b>Ежедневный бонус</b> - уже получен\n"
-        text += "🕐 Следующий бонус будет доступен завтра\n\n"
+        text += "🕐 Следующий бонус доступен через 24 часа после получения\n\n"
     
     text += "💳 <b>Бонус за первый депозит</b> - +20% (макс. 5 ⭐)\n"
     
@@ -870,19 +870,16 @@ async def claim_daily_bonus_handler(update: Update, context: ContextTypes.DEFAUL
         await query.edit_message_text(text, reply_markup=reply_markup, parse_mode='HTML')
         return ConversationHandler.END
 
-    # Если все подписки на месте
-    # Фиксированный размер бонуса: 5 ⭐
-    bonus_amount = 5
-    await database.update_user_balance(user_id, bonus_amount, relative=True)
-    
-    # Отмечаем, что бонус получен
-    await database.mark_daily_bonus_claimed(user_id)
-    
+    bonus_amount = await database.claim_daily_bonus(user_id)
+    if not bonus_amount:
+        await query.edit_message_text("Бонус уже получен. Следующий — через 24 часа после получения.", reply_markup=get_back_to_menu_keyboard_nested())
+        return ConversationHandler.END
+
     logger.info(f"Пользователь {user_id} получил ежедневный бонус {bonus_amount} ⭐")
     
     text = (f"🎉 <b>Ежедневный бонус получен!</b>\n\n"
             f"💰 Начислено: <b>{bonus_amount}</b> ⭐\n"
-            f"⏰ Следующий бонус будет доступен завтра")
+            f"⏰ Следующий бонус доступен через 24 часа после получения")
     await query.edit_message_text(text, reply_markup=get_back_to_menu_keyboard_nested(), parse_mode='HTML')
     return ConversationHandler.END
 
@@ -943,7 +940,7 @@ async def vip_bonuses_handler(update: Update, context: ContextTypes.DEFAULT_TYPE
         text = ("💎 <b>VIP бонусы</b>\n\n"
                 "🎉 Поздравляем! Вы VIP игрок!\n\n"
                 "🎁 <b>Доступные VIP бонусы:</b>\n"
-                "• Ежедневный бонус увеличен на 50%\n"
+                "• Ежедневный бонус: 1 ⭐\n"
                 "• Эксклюзивные игры\n"
                 "• Приоритетная поддержка\n"
                 "• Специальные турниры\n\n"

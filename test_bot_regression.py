@@ -62,7 +62,7 @@ class BotRegression(unittest.IsolatedAsyncioTestCase):
     async def test_flow_restored_after_restart(self):
         await self.call(self.update(data='svc:withdraw'))
         self.context.user_data={}
-        await self.call(self.update(text='25'))
+        await self.call(self.update(text='100'))
         self.assertEqual(self.context.user_data['account_flow']['step'],'method')
 
     async def test_navigation_cancels_input(self):
@@ -73,10 +73,10 @@ class BotRegression(unittest.IsolatedAsyncioTestCase):
 
     async def test_concurrent_reservations_cannot_overspend(self):
         results=await asyncio.gather(
-            wallet_requests.create(202,'request-one',80,'manual','details'),
-            wallet_requests.create(202,'request-two',80,'manual','details'),return_exceptions=True)
+            wallet_requests.create(202,'request-one',100,'manual','details'),
+            wallet_requests.create(202,'request-two',100,'manual','details'),return_exceptions=True)
         self.assertEqual(sum(isinstance(x,dict) for x in results),1)
-        self.assertEqual(await database.get_user_balance(202),20)
+        self.assertEqual(await database.get_user_balance(202),0)
         request=next(x for x in results if isinstance(x,dict))
         await asyncio.gather(*(wallet_requests.transition(request['id'],101,'rejected') for _ in range(3)))
         self.assertEqual(await database.get_user_balance(202),100)
@@ -103,5 +103,16 @@ class BotRegression(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(ApplicationHandlerStop):
             await service_bot.session_handler(service_bot.unexpected)(self.update(text='photo'),self.context)
         self.assertEqual(self.context.user_data['account_flow']['step'],'amount')
+
+    async def test_daily_bonus_is_one_and_atomic(self):
+        outcomes=await asyncio.gather(*(database.claim_daily_bonus(202) for _ in range(4)))
+        self.assertEqual(sum(outcomes),1)
+        self.assertEqual(await database.get_user_balance(202),101)
+        self.assertFalse(await database.can_claim_daily_bonus(202))
+
+    async def test_withdraw_below_minimum_rejected(self):
+        with self.assertRaises(ValueError):
+            await wallet_requests.create(202,'small-withdrawal',99,'manual','details')
+        self.assertEqual(await database.get_user_balance(202),100)
 
 if __name__=='__main__':unittest.main()

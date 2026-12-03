@@ -194,7 +194,7 @@ async def dispatch(update,context,action):
     if action=='withdraw':
         data=service.profile(uid)
         if data['remaining']:raise ValueError(f"Осталось отыграть {data['remaining']} ⭐")
-        return await ask(update,context,'amount',f"<b>Вывод</b>\nДоступно {data['balance']} ⭐\nВведи сумму.")
+        return await ask(update,context,'amount',f"<b>Вывод</b>\nДоступно {data['balance']} ⭐\nВведи сумму от 100 ⭐.")
     if action.startswith('method:'):
         flow=context.user_data.get('account_flow',{})
         methods=await api.execute(uid,{'action':'methods'})
@@ -294,7 +294,7 @@ async def text(update,context):
             clear(context);await confirmation(update,context,{'action':'activate','code':p['code']},promo_text(p))
         elif step=='amount':
             amount=int(raw)
-            if amount<1 or amount>service.profile(uid)['balance']:raise ValueError('Недостаточно средств или неверная сумма')
+            if amount<100 or amount>service.profile(uid)['balance']:raise ValueError('Минимальный вывод 100 ⭐. Проверь доступный баланс.')
             methods=await api.execute(uid,{'action':'methods'})
             state(context,step='method',amount=amount,methods=list(methods))
             await show(update,'Выбери способ вывода. Условия указаны на кнопках.',[[(title,'svc:method:'+str(i),'withdraw')] for i,title in enumerate(methods.values())]+BACK)

@@ -670,18 +670,12 @@ async def get_user_stats(user_id: int) -> dict:
         return {}
 
 async def can_claim_daily_bonus(user_id: int) -> bool:
-    """Проверка возможности получения ежедневного бонуса"""
     async with aiosqlite.connect(DB_NAME) as db:
-        cursor = await db.execute('SELECT last_daily_bonus FROM users WHERE user_id = ?', (user_id,))
-        result = await cursor.fetchone()
-        if not result or not result[0]:
-            return True
-        
-        last_bonus = datetime.fromisoformat(result[0])
-        now = datetime.now()
-        
-        # Проверяем, прошло ли 24 часа с последнего бонуса
-        return (now - last_bonus).total_seconds() >= 86400
+        row = await (await db.execute(
+            "SELECT 1 FROM users WHERE user_id=? AND (last_daily_bonus IS NULL OR datetime(last_daily_bonus)<=datetime('now','-24 hours'))",
+            (user_id,),
+        )).fetchone()
+        return row is not None
 
 async def mark_daily_bonus_claimed(user_id: int) -> bool:
     """Отмечает, что ежедневный бонус получен"""
@@ -967,28 +961,22 @@ async def complete_duel(duel_id: int, challenger_choice: str, opponent_choice: s
             return False
 
 async def claim_daily_bonus(user_id: int) -> int:
-    """Выдача ежедневного бонуса, без проверки подписок."""
-    async with aiosqlite.connect(DB_NAME) as db:
-        # Определяем размер бонуса (базовый 3 звезды + бонус за VIP, максимум 5)
-        cursor = await db.execute('SELECT vip_level FROM users WHERE user_id = ?', (user_id,))
-        vip_level = (await cursor.fetchone())[0] or 0
-        
-        base_bonus = 3
-        vip_multiplier = 1 + (vip_level * 0.2)
-        bonus_amount = min(int(base_bonus * vip_multiplier), 5)
-        
-        await db.execute(
-            'UPDATE users SET balance = balance + ?, last_daily_bonus = CURRENT_TIMESTAMP WHERE user_id = ?',
-            (bonus_amount, user_id)
+    """Credit exactly one star once per 24 hours in a single transaction."""
+    async with aiosqlite.connect(DB_NAME, timeout=30) as db:
+        await db.execute("BEGIN IMMEDIATE")
+        cursor = await db.execute(
+            "UPDATE users SET balance=balance+1,last_daily_bonus=CURRENT_TIMESTAMP WHERE user_id=? "
+            "AND (last_daily_bonus IS NULL OR datetime(last_daily_bonus)<=datetime('now','-24 hours'))",
+            (user_id,),
         )
-        
+        if cursor.rowcount != 1:
+            return 0
         await db.execute(
-            "INSERT INTO bonuses (user_id, bonus_type, amount, description) VALUES (?, 'daily', ?, 'Ежедневный бонус')",
-            (user_id, bonus_amount)
+            "INSERT INTO bonuses(user_id,bonus_type,amount,description) VALUES(?,'daily',1,'Ежедневный бонус')",
+            (user_id,),
         )
-        
         await db.commit()
-        return bonus_amount
+        return 1
 
 async def check_and_award_achievements(user_id: int, game_type: str, bet: int, win_amount: int) -> List[dict]:
     """Проверка и выдача достижений"""
