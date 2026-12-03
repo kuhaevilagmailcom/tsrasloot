@@ -64,7 +64,7 @@ def browser(port,profile):
         url=f"http://127.0.0.1:{port}/#"+urlencode({"tgWebAppData":signed(101),"tgWebAppVersion":"8.0","tgWebAppPlatform":"tdesktop"})
         cmd("Page.navigate",{"url":url})
         wait("typeof app!=='undefined' && !!app?._signedIn && app.currentRoute==='home'")
-        wait("document.body.innerText.includes(\'123 ★\')")
+        wait("document.querySelector(\'#game-balance-stars\').textContent.replace(/\s/g,\'\')===\'1000\'")
         print("PASS Chrome initial Mini App home, signed Telegram login and actual wallet display",flush=True)
         for g in ("mines","tower","balloon","fishing","puck","crash"):
             evaluate("app.navigate("+json.dumps(g)+")")
@@ -72,7 +72,22 @@ def browser(port,profile):
                 wait("app.currentRoute==='crash' && !!app.currentGame?.initialStateReceived")
             else:
                 wait("app.currentRoute==="+json.dumps(g)+" && app.currentGame?.phase==='setup'")
-            print("PASS Chrome "+g+" mounted and ready",flush=True)
+            for width,height in ((390,844),(375,667),(360,568),(320,480)):
+                cmd("Emulation.setDeviceMetricsOverride",{"width":width,"height":height,"deviceScaleFactor":1,"mobile":True})
+                time.sleep(.4)
+                evaluate("window.dispatchEvent(new Event('resize'))")
+                cmd("Page.captureScreenshot",{"format":"png","fromSurface":True})
+                for _ in range(25):
+                    if evaluate("document.querySelector('#app').getBoundingClientRect().bottom<=innerHeight+2"): break
+                    time.sleep(.15)
+                    evaluate("window.dispatchEvent(new Event('resize'))")
+                info=evaluate("""(()=>{const a=document.querySelector('#app').getBoundingClientRect(), c=document.querySelector('.game-console');if(!c)return null;const r=c.getBoundingClientRect();return {appBottom:a.bottom,consoleBottom:r.bottom,viewport:innerHeight,visual:visualViewport.height,bodyHeight:getComputedStyle(document.body).height,htmlHeight:getComputedStyle(document.documentElement).height,appHeight:getComputedStyle(document.querySelector(\'#app\')).height,lootHeight:getComputedStyle(document.documentElement).getPropertyValue(\'--loot-viewport-height\'),dvh:CSS.supports(\'height:100dvh\'),bodyInline:document.body.style.cssText,appInline:document.querySelector(\'#app\').style.cssText,bodyMin:getComputedStyle(document.body).minHeight,appMin:getComputedStyle(document.querySelector(\'#app\')).minHeight}})()""")
+                assert info and info["appBottom"]<=info["viewport"]+2 and info["consoleBottom"]<=info["viewport"]+2,(g,width,height,info)
+                # The dock may scroll inside its own console on extremely short screens; it must be reachable.
+                reachable=evaluate("""(()=>{const c=document.querySelector('.game-console'),d=c?.querySelector('.game-dock');if(!d)return true;c.scrollTop=c.scrollHeight;const r=d.getBoundingClientRect(),b=c.getBoundingClientRect();return r.bottom<=Math.min(b.bottom,innerHeight)+2&&r.top>=b.top-2})()""")
+                assert reachable,(g,width,height,"dock clipped")
+            cmd("Emulation.setDeviceMetricsOverride",{"width":390,"height":844,"deviceScaleFactor":1,"mobile":True})
+            print("PASS Chrome "+g+" mounted and dock reachable at 4 viewport sizes",flush=True)
             if g=="mines":
                 wait("!document.querySelector('#mines-action-btn').disabled")
                 evaluate("document.querySelector('#mines-action-btn').click()")
@@ -100,7 +115,7 @@ async def main():
         await database.add_user_if_not_exists(101,"test")
         await database.update_user_balance(101,123)
         fake=SimpleNamespace(bot=FakeBot(),bot_data={})
-        await webapp.start(fake)
+        await webapp.start(fake, practice=True)
         try:
             port=fake.bot_data["web_runner"].addresses[0][1]
             await asyncio.to_thread(browser,port,Path(tmp)/"chrome")

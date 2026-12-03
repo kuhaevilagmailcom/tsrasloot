@@ -3,7 +3,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
     <meta name="color-scheme" content="dark">
     <meta name="theme-color" content="#111111">
-    <title>LOOT STARS — тренировочная аркада</title>
+    <title>LOOT STARS</title>
     <!-- Без иконки браузер сам запрашивает /favicon.ico и получает 404 -->
     <link rel="icon" href="data:,">
 
@@ -12,10 +12,10 @@
 
     <!-- Общие стили. Версия ?v= одна на всю статику: app.js передаёт её стилям и скриптам игр -->
     <link rel="preload" href="static/assets/fonts/rubik.woff2" as="font" type="font/woff2" crossorigin="">
-    <link rel="stylesheet" href="static/styles.css">
+    <link rel="stylesheet" href="static/styles.css?v=viewport2">
     <!-- Lottie для анимаций и файлы игр app.js грузит сам, когда они нужны -->
 </head>
-<body><div style="background:#352614;color:#ffe9ad;text-align:center;padding:5px;font:12px system-ui;position:relative;z-index:100">Тренировочный режим · игровые очки не являются Telegram Stars</div>
+<body>
 
     <!--
         Знак валюты: звезда Telegram, та же картинка, что стояла в прежнем мини-приложении Старса, лежит в assets/currency/star.webp.
@@ -74,7 +74,7 @@
                 </button>
                 <div class="game-header-titles">
                     <div class="game-header-text">
-                        <div class="game-header-title"><span class="game-header-title-main" id="game-header-title">Advance</span> <span class="game-header-title-note" id="game-header-note">Stars</span></div>
+                        <div class="game-header-title"><span class="game-header-title-main" id="game-header-title">Loot</span> <span class="game-header-title-note" id="game-header-note">Stars</span></div>
                         <div class="game-header-sub hidden" id="game-header-sub"></div>
                     </div>
                     <svg class="game-header-mark" viewBox="0 0 24 24" aria-hidden="true"><use href="#brand-mark"></use></svg>
@@ -139,6 +139,5 @@
     </div>
 
     <!-- Скрипты (игры загружаются динамически) -->
-    <script src="static/app.js"></script>
-    <script src="static/wallet.js"></script>
+    <script src="static/app.js?v=viewport2"></script>
 

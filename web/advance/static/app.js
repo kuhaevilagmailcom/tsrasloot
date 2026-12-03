@@ -59,7 +59,7 @@ const CURRENCY_ORDER = ['stars'];
  * webapp/games/common/stakes.py; при входе их заменяет ответ /api/auth/verify.
  */
 const DEFAULT_CURRENCIES = {
-    stars: { symbol: '⭐', title: 'Тренировочные очки', min_bet: 1, max_bet: null, presets: [10, 50, 100, 500], default_bet: 10 },
+    stars: { symbol: '⭐', title: 'Звёзды', min_bet: 1, max_bet: null, presets: [10, 50, 100, 500], default_bet: 10 },
 };
 
 /**
@@ -138,7 +138,7 @@ const GAMES_CONFIG = [
 // Порядок как на экране: Рыбалка и под ней Мины слева, высокая Башня справа, ниже Шайба во всю ширину. Места Башни и Шайбы заданы в .quick-games-grid в styles.css
 const HOME_GAMES = ['fishing', 'tower', 'mines', 'puck'];
 
-const PRODUCT_NAME = 'Advance Stars';
+const PRODUCT_NAME = 'LOOT STARS';
 
 // Вкладки капсулы в её порядке: по нему экраны едут вперёд или назад. Всё остальное игры: в них капсула уезжает, а в шапке «Назад»
 const TAB_ROUTES = ['home', 'games', 'contest'];
@@ -2120,6 +2120,22 @@ class AdvanceIrisApp {
     async init() {
         this.tg.ready();
         this.tg.expand();
+        const syncViewport = () => {
+            const h = Math.min(window.innerHeight || Infinity,
+                window.visualViewport?.height || Infinity,
+                Number(this.tg.viewportHeight) || Infinity);
+            if (Number.isFinite(h) && h > 0) {
+                const px = Math.floor(h) + 'px';
+                document.documentElement.style.setProperty('--loot-viewport-height', px);
+                document.body.style.setProperty('height', px, 'important');
+                const shell = document.getElementById('app');
+                shell?.style.setProperty('max-height', px, 'important');
+            }
+        };
+        syncViewport();
+        window.addEventListener('resize', syncViewport, { passive: true });
+        window.visualViewport?.addEventListener('resize', syncViewport, { passive: true });
+        this.tg.onEvent?.('viewportChanged', syncViewport);
         this._applyTelegramColors();
 
         // Шапка меню без линии: волосок появляется, когда под ней уже есть прокрученное содержимое.
@@ -2196,6 +2212,7 @@ class AdvanceIrisApp {
         }
 
         this.userData = authResult.user;
+        this.gamesAvailable = authResult.games_available !== false;
         if (authResult.perf_probe) {
             this.perfProbe = true;
             this._loadPerfProbe();

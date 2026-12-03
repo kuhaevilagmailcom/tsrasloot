@@ -11,13 +11,14 @@ import sqlite3
 import time
 from telegram import LabeledPrice
 import database
+import aiosqlite
 from pathlib import Path
 from aiohttp import web
 
 GAMES = ("mines", "tower", "balloon", "fishing", "puck", "crash")
 PUBLIC = {"/api/crash/state", "/api/stats/recent-wins"}
 RNG = secrets.SystemRandom()
-CURRENCY = {"stars": {"symbol": "★", "title": "Тренировочные очки", "min_bet": 1,
+CURRENCY = {"stars": {"symbol": "★", "title": "Звёзды", "min_bet": 1,
                       "max_bet": 1000, "presets": [10, 50, 100, 500], "default_bet": 10}}
 TOWER_MULT = [round(1.5 ** (i+1), 2) for i in range(10)]
 FISH_DEPTHS = []
@@ -107,10 +108,10 @@ def game_view(row):
     return result
 
 class Engine:
-    def __init__(self,path,authenticate,bot=None,admins=(),live_gifts=False,clock=time.time):
+    def __init__(self,path,authenticate,bot=None,admins=(),live_gifts=False,clock=time.time, *, practice=False):
         self.path=Path(path);self.path.parent.mkdir(parents=True,exist_ok=True)
         self.authenticate=authenticate;self.bot=bot;self.admins=set(admins);self.live_gifts=live_gifts
-        self.clock=clock;self.lock=asyncio.Lock()
+        self.clock=clock;self.lock=asyncio.Lock();self.practice=practice
         with self.db() as db:
             db.executescript("""
             CREATE TABLE IF NOT EXISTS practice_wallet(uid INTEGER PRIMARY KEY,balance INTEGER NOT NULL CHECK(balance>=0));
@@ -352,6 +353,51 @@ class Engine:
         return {"success":True,"balance":await database.get_user_balance(uid),
                 "deposit_enabled":enabled,"currency":"XTR","games_use_balance":False}
 
+    async def actual_snapshot(self, uid, after=None):
+        async with aiosqlite.connect(database.DB_NAME) as db:
+            await db.execute("BEGIN")
+            row=await (await db.execute("SELECT balance FROM users WHERE user_id=?",(uid,))).fetchone()
+            amount=row[0] if row else 0
+            row=await (await db.execute("SELECT COALESCE(MAX(id),0) FROM deposits WHERE user_id=?",(uid,))).fetchone()
+            last=row[0]
+            deposits=[]
+            if after is not None:
+                rows=await (await db.execute("SELECT id,amount FROM deposits WHERE user_id=? AND id>? ORDER BY id LIMIT 100",(uid,after))).fetchall()
+                deposits=[{"id":r[0],"amount":r[1],"currency":"stars"} for r in rows]
+                if deposits: last=deposits[-1]["id"]
+            return {"success":True,"balances":{"stars":amount},"new_balance":amount,"currency":"stars","last_id":last,"deposits":deposits}
+
+    def readonly_crash(self):
+        rid=int(self.clock()//30)
+        return {"round_id":rid,"round_number":rid,"phase":"betting","multiplier":1,
+                "history":[],"players_count":0,"total_bets":{"stars":0},"bets":[]}
+
+    async def production_api(self, p, uid, user, b, request):
+        if p=="/api/auth/verify":
+            snap=await self.actual_snapshot(uid)
+            # Do not advertise funding an unavailable game.
+            return {"success":True,"user":{"id":uid,"balances":snap["balances"]},
+                    "currencies":CURRENCY,"closed_games":[],"deposit":None,"games_available":False}
+        if p=="/api/deposit":
+            after=request.query.get("after")
+            if after is not None:
+                require(after.isdecimal() and len(after)<=18)
+                after=int(after)
+            return await self.actual_snapshot(uid,after)
+        if p=="/api/deposit/invoice":
+            raise Refusal("Пополнение в новом Mini App временно недоступно")
+        if p=="/api/contest":
+            return {"status":"none","me":{},"top":[],"server_time":int(self.clock())}
+        if p=="/api/stats/recent-wins":
+            return {"success":True,"wins":[]}
+        if p=="/api/crash/state": return self.readonly_crash()
+        if p=="/api/crash/my-bets":
+            return {"round_id":self.readonly_crash()["round_id"],"bets":[],**(await self.actual_snapshot(uid))}
+        _,_,game,action=p.split("/")
+        if action=="active" and game in CONFIG:
+            return {"success":True,"game":None,"config":CONFIG[game],**(await self.actual_snapshot(uid))}
+        raise Refusal("Ставки временно недоступны: проверяется серверная логика. Баланс не изменён.")
+
     async def api(self,request):
         try:
             b=await request.json() if request.method=="POST" else {}
@@ -367,6 +413,8 @@ class Engine:
                 if not self.live_gifts or request.query.get("live")!="1": return web.json_response({"mode":"dry_run","gifts":[{"id":"1","star_count":0}]})
                 gifts=await self.bot.get_available_gifts()
                 return web.json_response({"mode":"live","gifts":[{"id":str(g.id),"star_count":g.star_count} for g in gifts.gifts]})
+            if not self.practice:
+                return web.json_response(await self.production_api(p,uid,user,b,request))
             async with self.lock:
                 with self.db() as db:
                     if p=="/api/auth/verify":
@@ -391,7 +439,9 @@ class Engine:
         try:
             while not ws.closed:
                 async with self.lock:
-                    with self.db() as db: st=self.crash_state(db)
+                    if self.practice:
+                        with self.db() as db: st=self.crash_state(db)
+                    else: st=self.readonly_crash()
                 phase=(st["round_id"],st["phase"])
                 if last is None:
                     await ws.send_json({"type":"game_state","data":st})

@@ -5872,3 +5872,43 @@ html.perf-low .balance-add {
         transition-duration: 0.01ms !important;
     }
 }
+
+/* Fit the Telegram WebView, not the physical screen. Only #app occupies body height. */
+html {
+    height: 100%;
+    overflow: hidden;
+}
+body {
+    height: 100%;
+    height: 100dvh;
+    height: var(--loot-viewport-height, 100dvh) !important;
+    min-height: 0;
+    overflow: hidden;
+}
+#app { position: fixed; inset: 0; width: 100%; height: auto !important; min-height: 0; max-height: var(--loot-viewport-height, 100dvh) !important; }
+#view-container { flex: 1 1 0; min-height: 0; }
+.game-root, .game-screen { min-height: 0; max-height: 100%; }
+.game-body { flex: 1 1 0; min-height: 0; }
+.game-console { min-height: 0; max-height: 100%; flex-shrink: 1; }
+.game-dock { flex-shrink: 0; }
+@media (max-height: 740px) {
+    .game-body {
+        margin-bottom: 0;
+        padding-bottom: var(--space-2);
+    }
+    .game-console {
+        overflow-y: auto;
+        overscroll-behavior: contain;
+        scrollbar-width: none;
+    }
+    .game-console > * { flex-shrink: 0; }
+}
+@media (max-height: 580px) {
+    .game-screen {
+        --control-h: 40px;
+        --button-h: 44px;
+        --metrics-h: 42px;
+        --console-gap: 4px;
+        --console-pad-y: 6px;
+    }
+}

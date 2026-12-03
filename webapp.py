@@ -67,7 +67,7 @@ async def invoice(request):
     return web.json_response({'url': url})
 
 
-async def start(application):
+async def start(application, *, practice=False):
     await arcade.init()
     app = web.Application(middlewares=[auth], client_max_size=16 * 1024)
     app['bot'] = application.bot
@@ -99,7 +99,7 @@ async def start(application):
         return web.FileResponse(os.path.join(os.path.dirname(__file__), 'web', 'index.html'))
     app.router.add_get('/legacy', index)
     engine = advance.Engine(os.getenv('ADVANCE_DB_PATH', database.DB_NAME + '.advance.sqlite3'), authenticate, application.bot,
-                            advance.admin_ids_from_env(), os.getenv('ADVANCE_ENABLE_REAL_GIFTS') == '1')
+                            advance.admin_ids_from_env(), os.getenv('ADVANCE_ENABLE_REAL_GIFTS') == '1', practice=practice)
     advance.register(app, engine)
     application.bot_data['advance_engine'] = engine
     async def health(request):

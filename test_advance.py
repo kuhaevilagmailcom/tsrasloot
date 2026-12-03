@@ -61,7 +61,7 @@ async def run():
         await database.update_user_balance(101,123)
         os.environ["ADVANCE_ENABLE_REAL_DEPOSITS"]="0"
         path=Path(tmp)/"practice.sqlite3"
-        engine=advance.Engine(path,webapp.authenticate,bot,{101},True,clock=lambda:now[0])
+        engine=advance.Engine(path,webapp.authenticate,bot,{101},True,clock=lambda:now[0],practice=True)
         app=web.Application()
         advance.register(app,engine)
         async with TestClient(TestServer(app)) as c:
@@ -70,7 +70,7 @@ async def run():
                 assert r.status==expected,(path,r.status,await r.text())
                 return await r.json()
             r=await c.get("/")
-            assert r.status==200 and "Тренировочный режим" in await r.text()
+            assert r.status==200 and "game-balance-stars" in await r.text()
             for g in advance.GAMES:
                 r=await c.get("/"+g);assert r.status==200,g
                 r=await c.get("/static/games/"+g+"/"+g+".js");assert r.status==200,g
@@ -200,6 +200,8 @@ async def run():
         os.environ["ADVANCE_DB_PATH"]=str(Path(tmp)/"bridge-practice.sqlite3")
         os.environ["PORT"]="0"
         await database.init_db()
+        await database.add_user_if_not_exists(101,"test")
+        await database.update_user_balance(101,123)
         fake_app=SimpleNamespace(bot=bot,bot_data={})
         await webapp.start(fake_app)
         try:
@@ -209,8 +211,17 @@ async def run():
                     async with session.get(f"http://127.0.0.1:{port}"+p) as r:
                         assert r.status==200,(p,r.status)
                 async with session.post(f"http://127.0.0.1:{port}/api/auth/verify",json={"initData":signed(101)}) as r:
-                    assert r.status==200 and (await r.json())["success"]
-            print("PASS existing webapp.start, /healthz, /legacy, root, integrated authorization")
+                    auth=await r.json()
+                    assert r.status==200 and auth["success"] and auth["user"]["balances"]["stars"]==123
+                    assert auth["games_available"] is False
+                async with session.post(f"http://127.0.0.1:{port}/api/auth/verify",json={"initData":signed(102)}) as r:
+                    assert r.status==200 and (await r.json())["user"]["balances"]["stars"]==0
+                async with session.post(f"http://127.0.0.1:{port}/api/mines/start",headers=hdr(101),json={"bet_amount":10,"mines_count":3}) as r:
+                    assert r.status==400
+                assert await database.get_user_balance(101)==123
+                with fake_app.bot_data["advance_engine"].db() as db:
+                    assert db.execute("SELECT COUNT(*) FROM practice_wallet").fetchone()[0]==0
+            print("PASS production actual wallet, new user zero, no fake credit, unverified wagers blocked, /healthz, /legacy, root")
         finally:await webapp.stop(fake_app)
     print("ALL OFFLINE INTEGRATION TESTS PASSED; NO REAL STAR CHARGES")
 if __name__=="__main__":asyncio.run(run())
