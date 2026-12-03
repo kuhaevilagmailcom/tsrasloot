@@ -9,6 +9,8 @@ import bot_icons
 
 EMOJI=regex.compile(r"(?:[0-9#*]\uFE0F?\u20E3)|(?:\p{Regional_Indicator}{2})|(?:\p{Extended_Pictographic}(?:\uFE0F|\p{Emoji_Modifier})?(?:\u200D\p{Extended_Pictographic}(?:\uFE0F|\p{Emoji_Modifier})?)*)")
 STARS={'⭐','🌟','★','☆'}
+GAME_EMOJI={'🎲','🎯','🏀','⚽','🎳','🎰'}
+PRESERVED_EMOJI=STARS | GAME_EMOJI
 TEXT_METHODS={'sendMessage','editMessageText','sendPhoto','sendVideo','sendAnimation','sendDocument','sendAudio','editMessageCaption','sendVoice'}
 
 def icon_for(emoji):
@@ -19,7 +21,7 @@ def icon_for(emoji):
 def replace_text(text):
     def replace(match):
         glyph=match.group()
-        if glyph.replace('\ufe0f','') in STARS:return glyph
+        if glyph.replace('\ufe0f','') in PRESERVED_EMOJI:return glyph
         icon=icon_for(glyph)
         return f'<tg-emoji emoji-id="{icon}">{glyph}</tg-emoji>' if icon else ''
     return EMOJI.sub(replace,text)
@@ -45,7 +47,7 @@ def decorate_html(text):
     return ''.join(parser.parts)
 
 def strip_icons(text):
-    return EMOJI.sub(lambda m:m.group() if m.group().replace('\ufe0f','') in STARS else '',text).strip()
+    return EMOJI.sub(lambda m:m.group() if m.group().replace('\ufe0f','') in PRESERVED_EMOJI else '',text).strip()
 
 def keyboard(markup):
     value=markup.to_dict() if hasattr(markup,'to_dict') else copy.deepcopy(markup)
@@ -57,7 +59,12 @@ def keyboard(markup):
                 continue
             if not isinstance(button,dict):continue
             label=button.get('text','')
-            symbols=[m.group() for m in EMOJI.finditer(label) if m.group().replace('\ufe0f','') not in STARS]
+            glyphs=[m.group() for m in EMOJI.finditer(label)]
+            if any(g.replace('\ufe0f','') in GAME_EMOJI for g in glyphs):
+                button.pop('icon_custom_emoji_id',None)
+                button['text']=strip_icons(label)
+                continue
+            symbols=[g for g in glyphs if g.replace('\ufe0f','') not in PRESERVED_EMOJI]
             if symbols:
                 icon=icon_for(symbols[0])
                 if icon:button.setdefault('icon_custom_emoji_id',icon)

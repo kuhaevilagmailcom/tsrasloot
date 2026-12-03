@@ -27,6 +27,18 @@ class PremiumIconsTests(unittest.IsolatedAsyncioTestCase):
         original='<a href="https://example.com/🎮">Игра</a><tg-emoji emoji-id="9">🎮</tg-emoji>'
         self.assertEqual(premium_bot.decorate_html(original),original)
 
+    async def test_game_emoji_remain_standard_everywhere(self):
+        games='🎲 🎯 🏀 ⚽ 🎳 🎰'
+        result=premium_bot.decorate('sendMessage',{'text':games+' ⭐ 👤'})
+        self.assertIn(games+' ⭐',result['text'])
+        self.assertEqual(result['text'].count('<tg-emoji'),1)
+        markup=InlineKeyboardMarkup([[InlineKeyboardButton('🎯 Дартс',callback_data='game',icon_custom_emoji_id='12345')]])
+        row=premium_bot.keyboard(markup)['inline_keyboard'][0][0]
+        self.assertEqual(row['text'],'🎯 Дартс')
+        self.assertNotIn('icon_custom_emoji_id',row)
+        bot_icons.ENABLED=False
+        self.assertEqual(premium_bot.replace_text(games+' ⭐'),games+' ⭐')
+
     async def test_old_buttons_and_commands(self):
         original=InlineKeyboardMarkup([[InlineKeyboardButton('🎮 Играть',callback_data='play'),InlineKeyboardButton('100 ⭐',callback_data='x')]])
         result=premium_bot.decorate('sendMessage',{'text':'Меню','reply_markup':original})
