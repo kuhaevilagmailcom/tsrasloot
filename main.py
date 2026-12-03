@@ -20,7 +20,7 @@ import re
 import asyncio
 from datetime import datetime, timedelta
 
-from config import TELEGRAM_TOKEN, ADMIN_ID
+from config import TELEGRAM_TOKEN
 import database
 import handlers
 import payments
@@ -277,6 +277,7 @@ def main() -> None:
     
     # Добавляем команду админ-панели
     application.add_handler(CommandHandler('admin', admin.admin_panel))
+    application.add_handler(CommandHandler('grantstars', admin.grant_stars))
     
     # Добавляем обработчики для кнопок админ меню
     application.add_handler(CallbackQueryHandler(admin.admin_back_to_main, pattern='^admin_back$'))

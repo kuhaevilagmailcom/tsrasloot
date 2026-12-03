@@ -3,15 +3,23 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
-TELEGRAM_TOKEN = os.getenv("TELEGRAM_TOKEN")
-ADMIN_ID = os.getenv("ADMIN_ID")
+TELEGRAM_TOKEN = (os.getenv("TELEGRAM_TOKEN") or os.getenv("BOT_TOKEN") or "").strip()
+try:
+    ADMIN_IDS = frozenset(
+        int(value.strip())
+        for item in (os.getenv("ADMIN_ID", ""), os.getenv("ADMIN_IDS", ""))
+        for value in item.split(",")
+        if value.strip()
+    )
+except ValueError as exc:
+    raise ValueError("ADMIN_ID и ADMIN_IDS должны содержать числовые Telegram ID") from exc
 ADMIN_CHAT_ID = os.getenv("ADMIN_CHAT_ID")
 GAME_CHAT_ID = os.getenv("GAME_CHAT_ID")  # Добавляем недостающую переменную
 
 if not TELEGRAM_TOKEN:
-    raise ValueError("Необходимо указать TELEGRAM_TOKEN в .env файле")
-if not ADMIN_ID:
-    raise ValueError("Необходимо указать ADMIN_ID в .env файле")
+    raise ValueError("Необходимо указать BOT_TOKEN или TELEGRAM_TOKEN")
+if not ADMIN_IDS or min(ADMIN_IDS) <= 0 or max(ADMIN_IDS) >= 2**63:
+    raise ValueError("Укажите положительные Telegram ID в ADMIN_IDS или ADMIN_ID")
 
 # Безопасная загрузка числовых значений с валидацией
 try:

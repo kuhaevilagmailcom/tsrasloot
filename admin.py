@@ -10,7 +10,7 @@ from telegram.error import BadRequest, Forbidden
 
 import database
 import ui
-from config import ADMIN_ID
+from config import ADMIN_IDS
 from ui import get_admin_subscriptions_keyboard, get_admin_manage_admins_keyboard, get_admin_panel_keyboard
 
 AWAIT_SUB_ID = 0
@@ -78,7 +78,7 @@ def admin_only(func):
         admins = await database.get_admins()
         
         # Супер-админ из config.py и админы из БД
-        if str(user_id) != ADMIN_ID and user_id not in admins:
+        if user_id not in ADMIN_IDS and user_id not in admins:
             try:
                 if update.callback_query:
                     await update.callback_query.answer("⛔️ У вас нет прав для этого действия.", show_alert=True)
@@ -115,7 +115,7 @@ async def admin_panel(update: Update, context: ContextTypes.DEFAULT_TYPE):
         ],
         [
             InlineKeyboardButton("📢 Рассылка", callback_data="admin_broadcast"),
-            InlineKeyboardButton("💰 Быстрое пополнение", callback_data="admin_quick_add")
+            InlineKeyboardButton("⭐ Выдать звёзды", callback_data="admin_quick_add")
         ],
         [
             InlineKeyboardButton("❌ Быстрое списание", callback_data="admin_quick_sub"),
@@ -269,7 +269,8 @@ async def admin_list_admins(update: Update, context: ContextTypes.DEFAULT_TYPE):
     query = update.callback_query
     await query.answer()
     admins = await database.get_admins()
-    text = f"👑 <b>Супер-администратор:</b> <code>{ADMIN_ID}</code>\n\n"
+    configured = ", ".join(map(str, sorted(ADMIN_IDS)))
+    text = f"👑 <b>Администраторы из настроек:</b> <code>{configured}</code>\n\n"
     text += "<b>Список администраторов:</b>\n"
     if admins:
         for admin_id in admins:
@@ -283,7 +284,7 @@ async def process_add_admin(update, context):
     """Обрабатывает добавление нового администратора."""
     try:
         user_id = int(update.message.text)
-        if str(user_id) == ADMIN_ID:
+        if user_id in ADMIN_IDS:
             await safe_send_message(update, context, "❌ Нельзя добавить супер-администратора.")
             return
             
@@ -292,7 +293,7 @@ async def process_add_admin(update, context):
             await safe_send_message(update, context, f"❌ Пользователь {user_id} уже является администратором.")
             return
             
-        success = await database.add_admin(user_id)
+        success = await database.add_admin(user_id, update.effective_user.id)
         if success:
             await safe_send_message(update, context, f"✅ Пользователь {user_id} успешно назначен администратором.")
         else:
@@ -307,7 +308,7 @@ async def process_remove_admin(update, context):
     """Обрабатывает удаление администратора."""
     try:
         user_id = int(update.message.text)
-        if str(user_id) == ADMIN_ID:
+        if user_id in ADMIN_IDS:
             await safe_send_message(update, context, "❌ Нельзя удалить супер-администратора.")
             return
             
@@ -711,7 +712,7 @@ async def handle_admin_text(update: Update, context: ContextTypes.DEFAULT_TYPE):
     admins = await database.get_admins()
     
     # Проверяем права администратора
-    if str(user_id) != ADMIN_ID and user_id not in admins:
+    if user_id not in ADMIN_IDS and user_id not in admins:
         return  # Игнорируем сообщения от не-админов
     
     admin_state = context.user_data.get('admin_state')
@@ -761,45 +762,57 @@ async def handle_find_user(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await safe_send_message(update, context, "❌ Неверный формат. Введите корректный числовой User ID.")
 
 
-async def handle_change_balance(update: Update, context: ContextTypes.DEFAULT_TYPE):
+@admin_only
+async def grant_stars(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    await handle_change_balance(update, context, args=context.args or [], direction=1)
+
+
+async def handle_change_balance(update: Update, context: ContextTypes.DEFAULT_TYPE, *, args=None, direction=0):
     """Обрабатывает изменение баланса пользователя."""
     try:
-        parts = update.message.text.split()
+        if update.effective_chat.type != "private":
+            await update.message.reply_text("Менять баланс можно только в личном чате с ботом.")
+            return
+        parts = update.message.text.split() if args is None else args
         if len(parts) != 2:
             await safe_send_message(update, context, "❌ Неверный формат. Используйте: ID СУММА")
             return
             
         user_id = int(parts[0])
         amount = int(parts[1])
+        if not 0 < user_id < 2**63 or not 1 <= abs(amount) <= 1_000_000 or (direction and amount < 0):
+            raise ValueError()
+        if direction == -1:
+            amount = -amount
         
         user = await database.get_user(user_id)
         if not user:
             await safe_send_message(update, context, f"❌ Пользователь с ID {user_id} не найден.")
             return
             
-        new_balance = await database.change_balance(user_id, amount)
+        new_balance = await database.admin_adjust_balance(update.effective_user.id, user_id, amount, update.update_id)
         if new_balance is not None:
             action = "пополнен" if amount > 0 else "списан"
             await safe_send_message(update, context, 
                 f"✅ Баланс пользователя {user_id} {action} на {abs(amount)} ⭐.\n"
                 f"Новый баланс: {new_balance} ⭐")
         else:
-            await safe_send_message(update, context, "❌ Ошибка при изменении баланса.")
+            await safe_send_message(update, context, "❌ Не удалось изменить баланс. Проверьте сумму и доступный остаток.")
             
         context.user_data.pop('admin_state', None)
         
     except ValueError:
-        await safe_send_message(update, context, "❌ Неверный формат. Используйте: ID СУММА")
+        await safe_send_message(update, context, "❌ Укажите Telegram ID и сумму до 1 000 000 звёзд.")
 
 
 async def handle_quick_add(update: Update, context: ContextTypes.DEFAULT_TYPE):
     """Обрабатывает быстрое пополнение баланса."""
-    await handle_change_balance(update, context)
+    await handle_change_balance(update, context, direction=1)
 
 
 async def handle_quick_sub(update: Update, context: ContextTypes.DEFAULT_TYPE):
     """Обрабатывает быстрое списание баланса."""
-    await handle_change_balance(update, context)
+    await handle_change_balance(update, context, direction=-1)
 
 
 async def handle_broadcast(update: Update, context: ContextTypes.DEFAULT_TYPE):

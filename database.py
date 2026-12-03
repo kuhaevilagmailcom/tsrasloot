@@ -10,6 +10,29 @@ from typing import Optional, List, Tuple
 logger = logging.getLogger(__name__)
 DB_NAME = os.getenv("DB_PATH", "casino_bot.db")
 
+async def admin_adjust_balance(actor: int, user_id: int, delta: int, update_id: int) -> Optional[int]:
+    async with aiosqlite.connect(DB_NAME) as db:
+        await db.execute("BEGIN IMMEDIATE")
+        cursor = await db.execute("SELECT balance_after FROM admin_balance_changes WHERE update_id=?", (update_id,))
+        previous = await cursor.fetchone()
+        if previous is not None:
+            return previous[0]
+        cursor = await db.execute(
+            "UPDATE users SET balance=balance+? WHERE user_id=? AND balance+?>=0 RETURNING balance",
+            (delta, user_id, delta),
+        )
+        changed = await cursor.fetchone()
+        await cursor.close()
+        if changed is None:
+            return None
+        balance = changed[0]
+        await db.execute(
+            "INSERT INTO admin_balance_changes(update_id, admin_id, user_id, delta, balance_after) VALUES(?, ?, ?, ?, ?)",
+            (update_id, actor, user_id, delta, balance),
+        )
+        await db.commit()
+        return balance
+
 async def debit_balance(user_id: int, amount: int) -> bool:
     async with aiosqlite.connect(DB_NAME) as db:
         cursor = await db.execute("UPDATE users SET balance=balance-? WHERE user_id=? AND balance>=?", (amount, user_id, amount))
@@ -61,6 +84,10 @@ async def init_db():
         await db.execute('PRAGMA foreign_keys = ON;')
         await db.execute('CREATE TABLE IF NOT EXISTS deposit_orders (payload TEXT PRIMARY KEY, user_id INTEGER NOT NULL, amount INTEGER NOT NULL, paid INTEGER NOT NULL DEFAULT 0)')
         await db.execute('CREATE TABLE IF NOT EXISTS deposit_charges (charge_id TEXT PRIMARY KEY, payload TEXT NOT NULL UNIQUE)')
+        await db.execute("""CREATE TABLE IF NOT EXISTS admin_balance_changes (
+            update_id INTEGER PRIMARY KEY, admin_id INTEGER NOT NULL, user_id INTEGER NOT NULL,
+            delta INTEGER NOT NULL, balance_after INTEGER NOT NULL, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+        )""")
 
         # Миграция таблицы required_subscriptions, если она в старом формате
         cursor = await db.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='required_subscriptions'")
