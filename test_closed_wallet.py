@@ -125,7 +125,7 @@ async def run():
                 assert "отключены" in replies[-1]
                 end=await database.get_user_balance(101)
                 assert (await call("POST","/api/auth/verify",{"initData":signed(101)}))["user"]["balances"]["stars"]==end
-                await database.update_user_balance(102, -10000)
+                await database.update_user_balance(102, -10000, relative=True)
                 assert (await call("GET","/api/wallet",uid=102))["balance"]==0
                 print("PASS 10000 opening balance for all users, admin grant once, all six games debit/credit one users.balance, duplicate settlement, payments and gifts blocked")
         finally: await webapp.stop(app)

@@ -1,6 +1,4 @@
-"""Reconstructed Advance UI API. Isolated, non-redeemable practice points.
-Never mixes with the existing bot's real Stars wallet.
-"""
+"""Game and wallet API for the Mini App."""
 import asyncio
 from contextlib import contextmanager, closing
 import json
@@ -17,6 +15,7 @@ from aiohttp import web
 
 GAMES = ("mines", "tower", "balloon", "fishing", "puck", "crash")
 PUBLIC = {"/api/crash/state", "/api/stats/recent-wins"}
+DEPOSIT_RULES = {"currencies": {"stars": {"min": 1, "max": 10000, "presets": [10, 50, 100, 500]}}}
 RNG = secrets.SystemRandom()
 CURRENCY = {"stars": {"symbol": "★", "title": "Звёзды", "min_bet": 1,
                       "max_bet": 1000, "presets": [10, 50, 100, 500], "default_bet": 10}}
@@ -74,9 +73,13 @@ def ensure_closed_balance(db, uid):
 
 class WalletConnection(sqlite3.Connection):
     shared_wallet = False
+    live_wallet = False
 
 
 def balance(db, uid):
+    if getattr(db,"live_wallet",False):
+        db.execute("INSERT OR IGNORE INTO users(user_id,balance) VALUES(?,0)", (uid,))
+        return db.execute("SELECT balance FROM users WHERE user_id=?", (uid,)).fetchone()[0]
     if getattr(db,"shared_wallet",False):
         return ensure_closed_balance(db,uid)
     db.execute("INSERT OR IGNORE INTO practice_wallet(uid,balance) VALUES(?,1000)",(uid,))
@@ -84,14 +87,14 @@ def balance(db, uid):
 
 def debit(db, uid, amount):
     balance(db,uid)
-    if getattr(db,"shared_wallet",False):
-        require(db.execute("UPDATE users SET balance=balance-? WHERE user_id=? AND balance>=?",(amount,uid,amount)).rowcount==1,"Недостаточно очков")
+    if db.shared_wallet or db.live_wallet:
+        require(db.execute("UPDATE users SET balance=balance-? WHERE user_id=? AND balance>=?",(amount,uid,amount)).rowcount==1,"Недостаточно средств")
         return
     require(db.execute("UPDATE practice_wallet SET balance=balance-? WHERE uid=? AND balance>=?",
                        (amount,uid,amount)).rowcount==1, "Недостаточно тренировочных очков")
 
 def credit(db,uid,amount):
-    if getattr(db,"shared_wallet",False):
+    if db.shared_wallet or db.live_wallet:
         require(db.execute("UPDATE users SET balance=balance+? WHERE user_id=?",(amount,uid)).rowcount==1)
         return
     db.execute("UPDATE practice_wallet SET balance=balance+? WHERE uid=?",(amount,uid))
@@ -128,11 +131,19 @@ def game_view(row):
     return result
 
 class Engine:
-    def __init__(self,path,authenticate,bot=None,admins=(),live_gifts=False,clock=time.time, *, practice=False, shared_wallet=False):
+    def __init__(self,path,authenticate,bot=None,admins=(),live_gifts=False,clock=time.time, *, practice=False, shared_wallet=False, live_wallet=False):
         self.path=Path(path);self.path.parent.mkdir(parents=True,exist_ok=True)
         self.authenticate=authenticate;self.bot=bot;self.admins=set(admins);self.live_gifts=live_gifts
         self.clock=clock;self.lock=asyncio.Lock();self.practice=practice
         self.shared_wallet=shared_wallet
+        self.live_wallet=live_wallet
+        if live_wallet and (practice or shared_wallet or self.path.resolve() != Path(database.DB_NAME).resolve()):
+            raise ValueError("The live engine must use the bot database and an independent mode")
+        if live_wallet:
+            with closing(sqlite3.connect(self.path)) as db:
+                marker = db.execute("SELECT 1 FROM sqlite_master WHERE name='loot_closed_environment'").fetchone()
+                if marker:
+                    raise ValueError("The practice ledger cannot accept real Stars")
         if shared_wallet:
             if not practice or live_gifts or not self.admins:
                 raise ValueError("Shared wallet is only for the closed, non-redeemable environment")
@@ -154,10 +165,11 @@ class Engine:
     def db(self):
         db=sqlite3.connect(self.path,timeout=10,factory=WalletConnection)
         db.shared_wallet=self.shared_wallet
+        db.live_wallet=self.live_wallet
         db.row_factory=sqlite3.Row
         try:
             with db:
-                if self.shared_wallet: db.execute("BEGIN IMMEDIATE")
+                if self.shared_wallet or self.live_wallet: db.execute("BEGIN IMMEDIATE")
                 yield db
         finally:
             db.close()
@@ -251,8 +263,8 @@ class Engine:
             s["stage"]="fight";s["hook_at"]=self.clock()
         elif g=="fishing" and action=="finish":
             require(s["stage"]=="fight" and b.get("outcome") in ("landed","lost"),"Сначала подсекайте")
-            # Client reports the animation result. Non-redeemable sandbox only.
-            outcome=b["outcome"];fish=s["fish"]
+            fish=s["fish"]
+            outcome=("landed" if fish["multiplier"] else "lost") if self.live_wallet else b["outcome"]
             result=self.finish(db,row,s,factor(bet,fish["multiplier"]) if outcome=="landed" else 0,
                                {"outcome":outcome,"catch":fish,"bet":bet})
         elif g=="puck" and action=="throw":
@@ -262,8 +274,17 @@ class Engine:
                 return .035+(x if x<=.93 else 1.86-x)
             x=fold(.5+math.cos(angle)*power*1.8);y=fold(.83+math.sin(angle)*power*1.8)
             zone=s["zone"];won=math.hypot(x-zone["cx"],y-zone["cy"])<=zone["r"]
+            aim = {"x": x, "y": y}
+            if self.live_wallet:
+                chance = .96 / s["target"] * (1 if won else .75)
+                won = RNG.random() < chance
+                if won:
+                    x = zone["cx"] + RNG.uniform(-.45, .45) * zone["r"]
+                    y = zone["cy"] + RNG.uniform(-.45, .45) * zone["r"]
+                else:
+                    x = .05 if zone["cx"] > .5 else .95
             result=self.finish(db,row,s,factor(bet,s["target"]) if won else 0,{"result":"win" if won else "lose",
-                        "multiplier":s["target"],"aim":{"x":x,"y":y},"rest":{"x":x,"y":y}})
+                        "multiplier":s["target"],"aim":aim,"rest":{"x":x,"y":y}})
         else: raise Refusal("Неизвестный ход")
         if result is None:
             db.execute("UPDATE practice_games SET state=? WHERE id=?",(json.dumps(s),gid))
@@ -274,7 +295,8 @@ class Engine:
 
     def crash_state(self,db):
         now=self.clock();rid=int(now//30);start=rid*30
-        db.execute("INSERT OR IGNORE INTO practice_crash_round VALUES(?,?)",(rid,round(RNG.uniform(1.15,5.6),2)))
+        point = max(1, min(8, math.floor(96 / max(RNG.random(), 1e-10)) / 100)) if self.live_wallet else round(RNG.uniform(1.15,5.6),2)
+        db.execute("INSERT OR IGNORE INTO practice_crash_round VALUES(?,?)",(rid,point))
         point=db.execute("SELECT point FROM practice_crash_round WHERE id=?",(rid,)).fetchone()[0]
         elapsed=now-start-15;end=math.log(point)/.15
         phase="betting" if elapsed<0 else "playing" if elapsed<end else "crashed"
@@ -368,10 +390,11 @@ class Engine:
             require(not invoice,"Оплата отключена")
             with self.db() as db:
                 return {"success":True,"balance":balance(db,uid),"deposit_enabled":False,"currency":"points","games_use_balance":True}
-        enabled=os.getenv("ADVANCE_ENABLE_REAL_DEPOSITS","0")=="1"
+        enabled=os.getenv("ADVANCE_ENABLE_REAL_DEPOSITS","1" if self.live_wallet else "0")=="1"
         if invoice:
             require(enabled,"Реальные пополнения пока отключены")
-            require(b.get("confirm")=="LEGACY_WALLET","Подтвердите пополнение отдельного баланса")
+            if not self.live_wallet:
+                require(b.get("confirm")=="LEGACY_WALLET","Подтвердите пополнение отдельного баланса")
             amount=integer(b.get("amount"),1,10000)
             await database.add_user_if_not_exists(uid,user.get("username"))
             payload="deposit-"+secrets.token_urlsafe(24)
@@ -379,13 +402,14 @@ class Engine:
             try:
                 link=await self.bot.create_invoice_link(
                     title="LOOT STARS — пополнение счёта",
-                    description="Пополнение существующего баланса бота. Тренировочные игры не используют этот баланс.",
+                    description="Пополнение общего игрового баланса LOOT STARS" if self.live_wallet else
+                        "Пополнение существующего баланса бота. Тренировочные игры не используют этот баланс.",
                     payload=payload,currency="XTR",prices=[LabeledPrice("Звёзды",amount)],provider_token="")
             except Exception:
                 raise web.HTTPServiceUnavailable(text="Telegram invoice unavailable")
             return {"success":True,"link":link}
         return {"success":True,"balance":await database.get_user_balance(uid),
-                "deposit_enabled":enabled,"currency":"XTR","games_use_balance":False}
+                "deposit_enabled":enabled,"currency":"XTR","games_use_balance":self.live_wallet}
 
     async def actual_snapshot(self, uid, after=None):
         async with aiosqlite.connect(database.DB_NAME) as db:
@@ -448,12 +472,17 @@ class Engine:
                 if not self.live_gifts or request.query.get("live")!="1": return web.json_response({"mode":"dry_run","gifts":[{"id":"1","star_count":0}]})
                 gifts=await self.bot.get_available_gifts()
                 return web.json_response({"mode":"live","gifts":[{"id":str(g.id),"star_count":g.star_count} for g in gifts.gifts]})
-            if not self.practice:
+            if self.live_wallet and p=="/api/deposit/invoice":
+                return web.json_response(await self.wallet(uid,user,b,invoice=True))
+            if self.live_wallet and p=="/api/deposit":
+                return web.json_response(await self.production_api(p,uid,user,b,request))
+            if not (self.practice or self.live_wallet):
                 return web.json_response(await self.production_api(p,uid,user,b,request))
             async with self.lock:
                 with self.db() as db:
                     if p=="/api/auth/verify":
-                        out={"success":True,"user":{"id":uid,"balances":{"stars":balance(db,uid)}},"currencies":({ "stars":{**CURRENCY["stars"],"title":"Очки без денежной стоимости"}} if self.shared_wallet else CURRENCY),"closed_games":[],"deposit":None,"games_available":True,"closed_environment":self.shared_wallet}
+                        deposit = DEPOSIT_RULES if self.live_wallet and os.getenv("ADVANCE_ENABLE_REAL_DEPOSITS","1")=="1" else None
+                        out={"success":True,"user":{"id":uid,"balances":{"stars":balance(db,uid)}},"currencies":({ "stars":{**CURRENCY["stars"],"title":"Очки без денежной стоимости"}} if self.shared_wallet else CURRENCY),"closed_games":[],"deposit":deposit,"games_available":True,"closed_environment":self.shared_wallet}
                     elif p=="/api/deposit": out={"success":True,"last_id":0,"deposits":[],**money_fields(db,uid)}
                     elif p=="/api/deposit/invoice": raise Refusal("Тренировочный режим: реальные платежи отключены")
                     elif p=="/api/contest": out={"status":"none","me":{},"top":[],"server_time":int(self.clock())}
@@ -474,7 +503,7 @@ class Engine:
         try:
             while not ws.closed:
                 async with self.lock:
-                    if self.practice:
+                    if self.practice or self.live_wallet:
                         with self.db() as db: st=self.crash_state(db)
                     else: st=self.readonly_crash()
                 phase=(st["round_id"],st["phase"])

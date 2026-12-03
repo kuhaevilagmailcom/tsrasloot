@@ -12,6 +12,7 @@ from telegram import LabeledPrice
 import database
 import arcade
 import advance
+import payments
 from config import TELEGRAM_TOKEN
 
 
@@ -52,6 +53,8 @@ async def profile(request):
 
 
 async def invoice(request):
+    if not payments.deposits_enabled():
+        raise web.HTTPServiceUnavailable(text='Payments are disabled')
     try:
         data = await request.json()
         amount = data['amount']
@@ -98,12 +101,14 @@ async def start(application, *, practice=False):
     async def index(request):
         return web.FileResponse(os.path.join(os.path.dirname(__file__), 'web', 'index.html'))
     app.router.add_get('/legacy', index)
-    engine = advance.Engine(os.getenv('ADVANCE_DB_PATH', database.DB_NAME + '.advance.sqlite3'), authenticate, application.bot,
-                            advance.admin_ids_from_env(), os.getenv('ADVANCE_ENABLE_REAL_GIFTS') == '1', practice=practice)
+    engine_path = os.getenv('ADVANCE_DB_PATH', database.DB_NAME + '.advance.sqlite3') if practice else database.DB_NAME
+    engine = advance.Engine(engine_path, authenticate, application.bot,
+                            advance.admin_ids_from_env(), os.getenv('ADVANCE_ENABLE_REAL_GIFTS') == '1',
+                            practice=practice, live_wallet=not practice)
     advance.register(app, engine)
     application.bot_data['advance_engine'] = engine
     async def health(request):
-        return web.json_response({'status': 'ok'})
+        return web.json_response({'status': 'ok', 'wallet': 'practice' if practice else 'shared'})
     app.router.add_get('/healthz', health)
     async def ui_script(request):
         return web.FileResponse(os.path.join(os.path.dirname(__file__), 'web', 'arcade.js'))

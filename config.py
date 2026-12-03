@@ -4,9 +4,7 @@ from dotenv import load_dotenv
 load_dotenv()
 
 TELEGRAM_TOKEN = (os.getenv("TELEGRAM_TOKEN") or os.getenv("BOT_TOKEN") or "").strip()
-# The current requested launch is a closed, non-redeemable play session.
-# Set LOOT_CLOSED_TEST=0 explicitly to restore the prior read-only production UI.
-LOOT_CLOSED_TEST = os.getenv("LOOT_CLOSED_TEST", "1") == "1"
+LOOT_CLOSED_TEST = os.getenv("LOOT_CLOSED_TEST", "0") == "1"
 if LOOT_CLOSED_TEST:
     test_token = (os.getenv("LOOT_TEST_BOT_TOKEN") or "").strip()
     if test_token:

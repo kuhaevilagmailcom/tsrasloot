@@ -42,6 +42,8 @@ class FakeBot:
     async def create_invoice_link(self,**kwargs):
         self.invoice=kwargs
         return "https://t.me/$offline-test"
+    async def send_invoice(self,**kwargs):
+        self.chat_invoice=kwargs
     async def send_message(self,**kwargs):
         self.receipt=kwargs
     async def get_available_gifts(self):
@@ -199,6 +201,7 @@ async def run():
         database.DB_NAME=str(Path(tmp)/"legacy-test.db")
         os.environ["ADVANCE_DB_PATH"]=str(Path(tmp)/"bridge-practice.sqlite3")
         os.environ["PORT"]="0"
+        os.environ["ADVANCE_ENABLE_REAL_DEPOSITS"]="1"
         await database.init_db()
         await database.add_user_if_not_exists(101,"test")
         await database.update_user_balance(101,123)
@@ -213,15 +216,38 @@ async def run():
                 async with session.post(f"http://127.0.0.1:{port}/api/auth/verify",json={"initData":signed(101)}) as r:
                     auth=await r.json()
                     assert r.status==200 and auth["success"] and auth["user"]["balances"]["stars"]==123
-                    assert auth["games_available"] is False
+                    assert auth["games_available"] is True
+                    assert auth["deposit"]["currencies"]["stars"]["min"]==1
                 async with session.post(f"http://127.0.0.1:{port}/api/auth/verify",json={"initData":signed(102)}) as r:
                     assert r.status==200 and (await r.json())["user"]["balances"]["stars"]==0
                 async with session.post(f"http://127.0.0.1:{port}/api/mines/start",headers=hdr(101),json={"bet_amount":10,"mines_count":3}) as r:
-                    assert r.status==400
-                assert await database.get_user_balance(101)==123
+                    assert r.status==200, await r.text()
+                assert await database.get_user_balance(101)==113
+                async with session.post(f"http://127.0.0.1:{port}/api/deposit/invoice",headers=hdr(101),json={"amount":37}) as r:
+                    assert r.status==200 and (await r.json())["link"]=="https://t.me/$offline-test"
+                payment=SimpleNamespace(invoice_payload=bot.invoice["payload"],total_amount=37,currency="XTR",telegram_payment_charge_id="live-mode-offline-charge")
+                update=SimpleNamespace(effective_user=SimpleNamespace(id=101),message=SimpleNamespace(successful_payment=payment),effective_chat=SimpleNamespace(type="private"))
+                await payments.successful_payment_callback(update,SimpleNamespace(bot=bot))
+                await payments.successful_payment_callback(update,SimpleNamespace(bot=bot))
+                async with session.get(f"http://127.0.0.1:{port}/api/deposit?after=0",headers=hdr(101)) as r:
+                    result=await r.json()
+                    assert result["balances"]["stars"]==150 and result["deposits"][0]["amount"]==37
+                assert await database.get_user_balance(101)==150
+                chat=SimpleNamespace(id=101,type="private")
+                payer=SimpleNamespace(id=101,username="player")
+                chat_update=SimpleNamespace(effective_user=payer,effective_chat=chat)
+                await payments.create_and_send_payment_link(chat_update,SimpleNamespace(bot=bot),13)
+                assert bot.chat_invoice["currency"]=="XTR" and bot.chat_invoice["prices"][0].amount==13
+                chat_payment=SimpleNamespace(invoice_payload=bot.chat_invoice["payload"],total_amount=13,currency="XTR",telegram_payment_charge_id="chat-offline-charge")
+                await payments.successful_payment_callback(
+                    SimpleNamespace(effective_user=payer,message=SimpleNamespace(successful_payment=chat_payment),effective_chat=chat),
+                    SimpleNamespace(bot=bot),
+                )
+                async with session.get(f"http://127.0.0.1:{port}/api/deposit?after=0",headers=hdr(101)) as r:
+                    assert (await r.json())["balances"]["stars"]==163
                 with fake_app.bot_data["advance_engine"].db() as db:
                     assert db.execute("SELECT COUNT(*) FROM practice_wallet").fetchone()[0]==0
-            print("PASS production actual wallet, new user zero, no fake credit, unverified wagers blocked, /healthz, /legacy, root")
+            print("PASS production shared wallet, zero starting balance, game debit, Mini App XTR invoice and one credit")
         finally:await webapp.stop(fake_app)
     print("ALL OFFLINE INTEGRATION TESTS PASSED; NO REAL STAR CHARGES")
 if __name__=="__main__":asyncio.run(run())

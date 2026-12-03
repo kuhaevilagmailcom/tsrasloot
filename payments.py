@@ -1,4 +1,5 @@
 import logging
+import os
 import secrets
 from telegram import Update, LabeledPrice, InlineKeyboardButton, InlineKeyboardMarkup
 from telegram.ext import ContextTypes, ConversationHandler
@@ -9,13 +10,29 @@ logger = logging.getLogger(__name__)
 
 CHOOSE_AMOUNT, CUSTOM_AMOUNT, LINK_SENT = range(3)
 
+def deposits_enabled():
+    return os.getenv("ADVANCE_ENABLE_REAL_DEPOSITS", "1") == "1"
+
+async def balance_command(update, context):
+    amount = await database.get_user_balance(update.effective_user.id)
+    await update.effective_message.reply_text(
+        f"Игровой баланс: {amount} ⭐",
+        reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("Пополнить", callback_data="deposit")]]),
+    )
+
 async def deposit_start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
     query = update.callback_query
-    await query.answer()
-    await query.edit_message_text(
-        text="Выберите или введите сумму для пополнения баланса звездами ⭐:",
-        reply_markup=get_deposit_options_keyboard()
-    )
+    text = "Выберите или введите сумму для пополнения баланса звёздами ⭐"
+    if not deposits_enabled():
+        text = "Пополнение временно отключено."
+    keyboard = get_deposit_options_keyboard() if deposits_enabled() else None
+    if query:
+        await query.answer()
+        await query.edit_message_text(text, reply_markup=keyboard)
+    else:
+        await update.effective_message.reply_text(text, reply_markup=keyboard)
+    if not deposits_enabled():
+        return ConversationHandler.END
     return CHOOSE_AMOUNT
 
 async def select_deposit_amount(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
@@ -36,16 +53,18 @@ async def process_custom_amount(update: Update, context: ContextTypes.DEFAULT_TY
         amount = int(update.message.text)
         if not (1 <= amount <= 10000):
             await update.message.reply_text("Неверная сумма. Введите число от 1 до 10000.", reply_markup=get_back_to_menu_keyboard_nested())
-            return ConversationHandler.END
+            return CUSTOM_AMOUNT
     except (ValueError, TypeError):
         await update.message.reply_text("Пожалуйста, введите числовое значение.", reply_markup=get_back_to_menu_keyboard_nested())
-        return ConversationHandler.END
+        return CUSTOM_AMOUNT
     
-    await update.message.delete()
     return await create_and_send_payment_link(update, context, amount)
 
 async def create_and_send_payment_link(update: Update, context: ContextTypes.DEFAULT_TYPE, amount: int) -> int:
-    title = "Пополнение баланса казино"
+    if not deposits_enabled() or update.effective_chat.type != "private":
+        await update.effective_message.reply_text("Пополнение доступно в личном чате с ботом при включённой оплате.")
+        return ConversationHandler.END
+    title = "Пополнение баланса LOOT STARS"
     description = f"Пополнение вашего игрового счета на {amount} ⭐"
     
     payload = f"deposit-{secrets.token_urlsafe(24)}"
@@ -86,7 +105,7 @@ async def create_and_send_payment_link(update: Update, context: ContextTypes.DEF
 
 async def precheckout_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     query = update.pre_checkout_query
-    if not await database.valid_deposit_order(query.invoice_payload, query.from_user.id, query.total_amount, query.currency):
+    if not deposits_enabled() or not await database.valid_deposit_order(query.invoice_payload, query.from_user.id, query.total_amount, query.currency):
         await query.answer(ok=False, error_message="Что-то пошло не так...")
     else:
         await query.answer(ok=True)

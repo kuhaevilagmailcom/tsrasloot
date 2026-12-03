@@ -21,7 +21,7 @@ import re
 import asyncio
 from datetime import datetime, timedelta
 
-from config import TELEGRAM_TOKEN
+from config import LOOT_CLOSED_TEST, TELEGRAM_TOKEN
 import database
 import handlers
 import payments
@@ -113,7 +113,7 @@ async def error_handler(update: object, context: ContextTypes.DEFAULT_TYPE) -> N
 
 def main() -> None:
     """Запускает бота."""
-    if os.getenv("LOOT_CLOSED_TEST", "1") == "1":
+    if LOOT_CLOSED_TEST:
         from closed_test import run
         run()
         return
@@ -135,6 +135,28 @@ def main() -> None:
 
     # Добавляем глобальный обработчик ошибок
     application.add_error_handler(error_handler)
+
+    deposit_handler = ConversationHandler(
+        entry_points=[CommandHandler('deposit', payments.deposit_start, filters=filters.ChatType.PRIVATE),
+                      CallbackQueryHandler(payments.deposit_start, pattern='^deposit$')],
+        states={
+            payments.CHOOSE_AMOUNT: [
+                CallbackQueryHandler(payments.deposit_from_account, pattern='^deposit_from_account$'),
+                CallbackQueryHandler(payments.select_deposit_amount, pattern='^deposit_(custom|[0-9]+)$'),
+                CallbackQueryHandler(payments.select_deposit_amount, pattern='^transfer_'),
+                CallbackQueryHandler(handlers.start_over, pattern='^back_to_start$')
+            ],
+            payments.CUSTOM_AMOUNT: [
+                MessageHandler(filters.TEXT & ~filters.COMMAND, payments.process_custom_amount),
+                CallbackQueryHandler(handlers.start_over, pattern='^back_to_start$')
+            ]
+        },
+        fallbacks=[CallbackQueryHandler(handlers.start_over, pattern='^back_to_start$')],
+        per_user=True,
+        per_chat=False,  # Не отслеживаем каждый чат отдельно
+        per_message=False
+    )
+    application.add_handler(deposit_handler)
 
     # Основной ConversationHandler для всех функций
     main_handler = ConversationHandler(
@@ -285,6 +307,7 @@ def main() -> None:
     # Добавляем команду админ-панели
     application.add_handler(CommandHandler('admin', admin.admin_panel))
     application.add_handler(CommandHandler('grantstars', admin.grant_stars))
+    application.add_handler(CommandHandler('balance', payments.balance_command, filters=filters.ChatType.PRIVATE))
     
     # Добавляем обработчики для кнопок админ меню
     application.add_handler(CallbackQueryHandler(admin.admin_back_to_main, pattern='^admin_back$'))
@@ -340,26 +363,7 @@ def main() -> None:
     application.add_handler(withdrawal_handler)
     
     # ConversationHandler для депозитов
-    deposit_handler = ConversationHandler(
-        entry_points=[CallbackQueryHandler(payments.deposit_start, pattern='^deposit$')],
-        states={
-            payments.CHOOSE_AMOUNT: [
-                CallbackQueryHandler(payments.deposit_from_account, pattern='^deposit_from_account$'),
-                CallbackQueryHandler(payments.select_deposit_amount, pattern='^deposit_(custom|[0-9]+)$'),
-                CallbackQueryHandler(payments.select_deposit_amount, pattern='^transfer_'),
-                CallbackQueryHandler(handlers.start_over, pattern='^back_to_start$')
-            ],
-            payments.CUSTOM_AMOUNT: [
-                MessageHandler(filters.TEXT & ~filters.COMMAND, payments.process_custom_amount),
-                CallbackQueryHandler(handlers.start_over, pattern='^back_to_start$')
-            ]
-        },
-        fallbacks=[CallbackQueryHandler(handlers.start_over, pattern='^back_to_start$')],
-        per_user=True,
-        per_chat=False,  # Не отслеживаем каждый чат отдельно
-        per_message=False
-    )
-    application.add_handler(deposit_handler)
+
     
     # Обработчики для депозитов и выводов
     # Теперь обрабатываются через ConversationHandler
@@ -377,8 +381,8 @@ def main() -> None:
     application.add_handler(CallbackQueryHandler(help_system.help_system.send_safety, pattern='^safety$'))
     
     # Обработчики платежей (внутренняя система звездами)
-    application.add_handler(PreCheckoutQueryHandler(payments.precheckout_callback))
-    application.add_handler(MessageHandler(filters.SUCCESSFUL_PAYMENT, payments.successful_payment_callback))
+    application.add_handler(PreCheckoutQueryHandler(payments.precheckout_callback), group=-1)
+    application.add_handler(MessageHandler(filters.SUCCESSFUL_PAYMENT, payments.successful_payment_callback), group=-1)
     
     # Запускаем бота
     logger.info("Бот запущен...")
