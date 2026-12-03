@@ -2,7 +2,7 @@
 Never mixes with the existing bot's real Stars wallet.
 """
 import asyncio
-from contextlib import contextmanager
+from contextlib import contextmanager, closing
 import json
 import math
 import os
@@ -64,16 +64,29 @@ def factor(bet, multiplier):
 def read_json(row):
     return json.loads(row["state"])
 
+class WalletConnection(sqlite3.Connection):
+    shared_wallet = False
+
+
 def balance(db, uid):
+    if getattr(db,"shared_wallet",False):
+        db.execute("INSERT OR IGNORE INTO users(user_id,balance) VALUES(?,0)",(uid,))
+        return db.execute("SELECT balance FROM users WHERE user_id=?",(uid,)).fetchone()[0]
     db.execute("INSERT OR IGNORE INTO practice_wallet(uid,balance) VALUES(?,1000)",(uid,))
     return db.execute("SELECT balance FROM practice_wallet WHERE uid=?",(uid,)).fetchone()[0]
 
 def debit(db, uid, amount):
     balance(db,uid)
+    if getattr(db,"shared_wallet",False):
+        require(db.execute("UPDATE users SET balance=balance-? WHERE user_id=? AND balance>=?",(amount,uid,amount)).rowcount==1,"Недостаточно очков")
+        return
     require(db.execute("UPDATE practice_wallet SET balance=balance-? WHERE uid=? AND balance>=?",
                        (amount,uid,amount)).rowcount==1, "Недостаточно тренировочных очков")
 
 def credit(db,uid,amount):
+    if getattr(db,"shared_wallet",False):
+        require(db.execute("UPDATE users SET balance=balance+? WHERE user_id=?",(amount,uid)).rowcount==1)
+        return
     db.execute("UPDATE practice_wallet SET balance=balance+? WHERE uid=?",(amount,uid))
 
 def mine_mult(n,k):
@@ -108,10 +121,17 @@ def game_view(row):
     return result
 
 class Engine:
-    def __init__(self,path,authenticate,bot=None,admins=(),live_gifts=False,clock=time.time, *, practice=False):
+    def __init__(self,path,authenticate,bot=None,admins=(),live_gifts=False,clock=time.time, *, practice=False, shared_wallet=False):
         self.path=Path(path);self.path.parent.mkdir(parents=True,exist_ok=True)
         self.authenticate=authenticate;self.bot=bot;self.admins=set(admins);self.live_gifts=live_gifts
         self.clock=clock;self.lock=asyncio.Lock();self.practice=practice
+        self.shared_wallet=shared_wallet
+        if shared_wallet:
+            if not practice or live_gifts or not self.admins:
+                raise ValueError("Shared wallet is only for the closed, non-redeemable environment")
+            with closing(sqlite3.connect(self.path)) as db:
+                if db.execute("SELECT mode FROM loot_closed_environment").fetchone()!=("nonredeemable-v1",):
+                    raise ValueError("Closed environment marker required")
         with self.db() as db:
             db.executescript("""
             CREATE TABLE IF NOT EXISTS practice_wallet(uid INTEGER PRIMARY KEY,balance INTEGER NOT NULL CHECK(balance>=0));
@@ -125,10 +145,12 @@ class Engine:
             """)
     @contextmanager
     def db(self):
-        db=sqlite3.connect(self.path,timeout=10)
+        db=sqlite3.connect(self.path,timeout=10,factory=WalletConnection)
+        db.shared_wallet=self.shared_wallet
         db.row_factory=sqlite3.Row
         try:
             with db:
+                if self.shared_wallet: db.execute("BEGIN IMMEDIATE")
                 yield db
         finally:
             db.close()
@@ -142,6 +164,8 @@ class Engine:
         require(isinstance(data,str) and len(data)<=12000,"Не удалось проверить Telegram")
         user=self.authenticate(data)
         if not user: raise web.HTTPUnauthorized(text="Telegram authorization required")
+        if self.shared_wallet and user["id"] not in self.admins:
+            raise web.HTTPForbidden(text="Closed test is restricted to configured administrators")
         return user
 
     def finish(self,db,row,s,payout,extra):
@@ -304,6 +328,7 @@ class Engine:
         raise Refusal("Неизвестное действие")
 
     async def gift(self,uid,b):
+        require(not self.shared_wallet,"В закрытом режиме выдача отключена")
         require(uid in self.admins,"Доступ запрещён")
         recipient=integer(b.get("user_id"),1,2**52)
         gid=b.get("gift_id");key=b.get("request_id")
@@ -334,6 +359,10 @@ class Engine:
         return {"success":status in ("sent","simulated"),"status":status,"mode":mode,"request_id":key}
 
     async def wallet(self,uid,user,b,invoice=False):
+        if self.shared_wallet:
+            require(not invoice,"Оплата отключена")
+            with self.db() as db:
+                return {"success":True,"balance":balance(db,uid),"deposit_enabled":False,"currency":"points","games_use_balance":True}
         enabled=os.getenv("ADVANCE_ENABLE_REAL_DEPOSITS","0")=="1"
         if invoice:
             require(enabled,"Реальные пополнения пока отключены")
@@ -409,6 +438,7 @@ class Engine:
                 return web.json_response(await self.wallet(uid,user,b,p.endswith("/invoice")))
             if p=="/api/admin/gift-delivery": return web.json_response(await self.gift(uid,b))
             if p=="/api/admin/gifts":
+                require(not self.shared_wallet,"Выдача отключена")
                 require(uid in self.admins,"Доступ запрещён")
                 if not self.live_gifts or request.query.get("live")!="1": return web.json_response({"mode":"dry_run","gifts":[{"id":"1","star_count":0}]})
                 gifts=await self.bot.get_available_gifts()
@@ -418,7 +448,7 @@ class Engine:
             async with self.lock:
                 with self.db() as db:
                     if p=="/api/auth/verify":
-                        out={"success":True,"user":{"id":uid,"balances":{"stars":balance(db,uid)}},"currencies":CURRENCY,"closed_games":[],"deposit":None}
+                        out={"success":True,"user":{"id":uid,"balances":{"stars":balance(db,uid)}},"currencies":({ "stars":{**CURRENCY["stars"],"title":"Очки без денежной стоимости"}} if self.shared_wallet else CURRENCY),"closed_games":[],"deposit":None,"games_available":True,"closed_environment":self.shared_wallet}
                     elif p=="/api/deposit": out={"success":True,"last_id":0,"deposits":[],**money_fields(db,uid)}
                     elif p=="/api/deposit/invoice": raise Refusal("Тренировочный режим: реальные платежи отключены")
                     elif p=="/api/contest": out={"status":"none","me":{},"top":[],"server_time":int(self.clock())}

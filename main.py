@@ -1,4 +1,5 @@
 import logging
+import os
 import asyncio
 from telegram import BotCommand, Update
 from telegram.error import Forbidden, BadRequest, Conflict
@@ -112,6 +113,10 @@ async def error_handler(update: object, context: ContextTypes.DEFAULT_TYPE) -> N
 
 def main() -> None:
     """Запускает бота."""
+    if os.getenv("LOOT_CLOSED_TEST") == "1":
+        from closed_test import run
+        run()
+        return
     # Создаем приложение и устанавливаем тайм-ауты
     builder = Application.builder().token(TELEGRAM_TOKEN)
     builder.post_init(post_init)

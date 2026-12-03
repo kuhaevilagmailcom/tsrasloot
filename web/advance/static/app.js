@@ -2213,6 +2213,13 @@ class AdvanceIrisApp {
 
         this.userData = authResult.user;
         this.gamesAvailable = authResult.games_available !== false;
+        if (authResult.closed_environment) {
+            document.getElementById('game-header-balance')?.setAttribute('title','Игровые очки без денежной стоимости и вывода');
+            const segment = document.querySelector('.balance-seg.stars');
+            segment?.setAttribute('aria-label','Игровые очки без денежной стоимости');
+            const note=document.getElementById('game-header-sub');
+            if (note) note.title='Закрытый режим без оплаты и вывода';
+        }
         if (authResult.perf_probe) {
             this.perfProbe = true;
             this._loadPerfProbe();
