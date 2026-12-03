@@ -113,7 +113,7 @@ async def error_handler(update: object, context: ContextTypes.DEFAULT_TYPE) -> N
 
 def main() -> None:
     """Запускает бота."""
-    if os.getenv("LOOT_CLOSED_TEST") == "1":
+    if os.getenv("LOOT_CLOSED_TEST", "1") == "1":
         from closed_test import run
         run()
         return
