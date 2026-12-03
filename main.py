@@ -38,8 +38,9 @@ async def post_init(application: Application) -> None:
     await database.init_db()
     import webapp
     await webapp.start(application)
-    import bot_views, bot_icons
+    import bot_views, bot_icons, bot_sessions
     bot_views.init()
+    bot_sessions.init()
     await bot_icons.load(application.bot)
     if os.getenv("BACKUP_DIR"):
         import backups

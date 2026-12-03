@@ -11,11 +11,27 @@ import bot_views as views
 import bot_icons as icons
 import player_services as service
 import database
+import bot_sessions
+import contextvars
+
+CURRENT_CONTEXT=contextvars.ContextVar("account_context",default=None)
 
 TZ=timezone(timedelta(hours=5))
 def esc(value):return html.escape(str(value))
 def kb(rows):
-    return InlineKeyboardMarkup([[icons.button(*item) for item in row] for row in rows])
+    context=CURRENT_CONTEXT.get()
+    token=secrets.token_hex(4)
+    if context is not None:context.user_data['account_view']=token
+    prepared=[]
+    for row in rows:
+        buttons=[]
+        for item in row:
+            label,data,*rest=item
+            if data and data.startswith('svc:'):
+                data='sv2:'+token+':'+data[4:]
+            buttons.append(icons.button(label,data,*rest))
+        prepared.append(buttons)
+    return InlineKeyboardMarkup(prepared)
 BACK=[[('Назад','svc:home','back')]]
 def state(context,**kwargs):context.user_data['account_flow']=kwargs
 def clear(context):
@@ -138,6 +154,8 @@ async def card(update,context,value):
 
 async def dispatch(update,context,action):
     uid=update.effective_user.id
+    if not action.startswith(('method:','promo_type:','confirm:')):
+        clear(context)
     if action=='home':return await home(update,context)
     if action=='admin':return await admin_menu(update,context)
     if action=='history':
@@ -237,8 +255,20 @@ async def dispatch(update,context,action):
 
 async def callback(update,context):
     if not update.effective_chat or update.effective_chat.type!='private':return
-    await update.callback_query.answer()
-    try:await dispatch(update,context,update.callback_query.data[4:])
+    query=update.callback_query
+    raw=query.data
+    if raw.startswith('sv2:'):
+        _,version,action=raw.split(':',2)
+        if version!=context.user_data.get('account_view'):
+            await query.answer("Это старое меню. Открой /account заново.",show_alert=True)
+            raise ApplicationHandlerStop
+    else:
+        action=raw[4:]
+        if action not in ('home','admin','history','tickets','promo','withdraw'):
+            await query.answer("Открой /account заново.",show_alert=True)
+            raise ApplicationHandlerStop
+    await query.answer()
+    try:await dispatch(update,context,action)
     except (ValueError,KeyError,IndexError) as error:await show(update,esc(str(error)))
     raise ApplicationHandlerStop
 
@@ -326,6 +356,7 @@ async def text(update,context):
 
 async def command(update,context):
     if not update.effective_chat or update.effective_chat.type!='private':return
+    clear(context)
     name=update.effective_message.text.split()[0].split('@')[0]
     try:
         if name=='/admin':await admin_menu(update,context)
@@ -344,8 +375,27 @@ async def legacy(update,context):
     except ValueError as error:await show(update,esc(error))
     raise ApplicationHandlerStop
 
+def session_handler(handler):
+    async def run(update,context):
+        token=CURRENT_CONTEXT.set(context)
+        try:return await handler(update,context)
+        finally:CURRENT_CONTEXT.reset(token)
+    return bot_sessions.persisted(run)
+
+async def leave(update,context):
+    clear(context)
+
+async def unexpected(update,context):
+    if context.user_data.get('account_flow'):
+        await show(update,"На этом шаге отправь текст или нажми «Назад».")
+        raise ApplicationHandlerStop
+
 def install(app):
-    app.add_handler(CommandHandler(['account','history','paysupport','support','withdraw','admin'],command,filters=filters.ChatType.PRIVATE),group=-3)
-    app.add_handler(CallbackQueryHandler(callback,pattern='^svc:'),group=-3)
-    app.add_handler(CallbackQueryHandler(legacy,pattern='^(withdraw|profile|admin_back)$'),group=-4)
-    app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND,text),group=-3)
+    app.add_handler(CommandHandler('start',session_handler(leave),filters=filters.ChatType.PRIVATE),group=-5)
+    app.add_handler(CallbackQueryHandler(session_handler(leave),pattern='^(play|deposit|balance|bonuses|rules)$'),group=-5)
+    app.add_handler(CommandHandler(['account','history','paysupport','support','withdraw','admin','cancel'],session_handler(command),filters=filters.ChatType.PRIVATE),group=-3)
+    app.add_handler(CallbackQueryHandler(session_handler(callback),pattern='^(svc:|sv2:)'),group=-3)
+    app.add_handler(CallbackQueryHandler(session_handler(legacy),pattern='^(withdraw|profile|admin_back)$'),group=-4)
+    app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND,session_handler(text)),group=-3)
+
+    app.add_handler(MessageHandler(filters.ALL & ~filters.TEXT & ~filters.COMMAND,session_handler(unexpected)),group=-3)

@@ -84,6 +84,8 @@ async def init_db():
     async with aiosqlite.connect(DB_NAME) as db:
         # Включаем поддержку внешних ключей
         await db.execute('PRAGMA foreign_keys = ON;')
+        import player_services
+        await db.executescript(player_services.SCHEMA)
         await db.execute('CREATE TABLE IF NOT EXISTS deposit_orders (payload TEXT PRIMARY KEY, user_id INTEGER NOT NULL, amount INTEGER NOT NULL, paid INTEGER NOT NULL DEFAULT 0)')
         columns = {row[1] for row in await (await db.execute("PRAGMA table_info(deposit_orders)")).fetchall()}
         if "created_at" not in columns:
