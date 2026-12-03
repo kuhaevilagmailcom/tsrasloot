@@ -3,3 +3,4 @@ python-dotenv
 aiosqlite
 psutil
 aiohttp
+regex>=2024.11.6

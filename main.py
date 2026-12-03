@@ -125,16 +125,16 @@ def main() -> None:
         run()
         return
     # Создаем приложение и устанавливаем тайм-ауты
-    builder = Application.builder().token(TELEGRAM_TOKEN)
-    builder.post_init(post_init)
+    from premium_bot import PremiumBot
+    from telegram.request import HTTPXRequest
     import webapp
-    builder.post_shutdown(webapp.stop)
-    builder.defaults(Defaults(parse_mode=ParseMode.HTML))
-    
-    # Устанавливаем увеличенные тайм-ауты для повышения стабильности
-    builder.read_timeout(30)
-    builder.write_timeout(30)
-    builder.connect_timeout(30)
+    bot = PremiumBot(
+        TELEGRAM_TOKEN,
+        defaults=Defaults(parse_mode=ParseMode.HTML),
+        request=HTTPXRequest(read_timeout=30,write_timeout=30,connect_timeout=30),
+        get_updates_request=HTTPXRequest(read_timeout=30,write_timeout=30,connect_timeout=30),
+    )
+    builder = Application.builder().bot(bot).post_init(post_init).post_shutdown(webapp.stop)
 
     application = builder.build()
     import service_bot
